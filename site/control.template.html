@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0824">
+<meta name="robots" content="noindex, nofollow">
+<title>Control · {{WORDMARK_TITLE}} Broadcast Studio</title>
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="module" src="/assets/control.js"></script>
+</head>
+<body class="app">
+<div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div></div>
+{{BAR_CONTROL}}
+<main class="app-main">
+  <section class="app-head">
+    <div>
+      <p class="eyebrow mono">CONTROL</p>
+      <h1 class="app-title">Welcome<span id="who-name"></span></h1>
+      <p class="app-sub">Signed in as <b id="who-email">…</b> <span class="role-pill" id="who-role" hidden></span></p>
+    </div>
+    <a class="btn btn-ghost" href="/cdn-cgi/access/logout">Sign out</a>
+  </section>
+
+  <section class="app-grid">
+    <article class="app-card">
+      <p class="card-kicker mono">LIVE CONTROL</p>
+      <h2 class="card-title">Graphics desk</h2>
+      <p>The live desk for lyrics, Scripture, names, timers and camera frames is being built (phase 3 of the plan). Sign-in and the team list below are ready now, so the desk will open here for everyone on the list.</p>
+      <ul class="soon">
+        <li>Show and hide graphics on OBS, FreeShow and the stage screen</li>
+        <li>Rundown, speaker timer, Scripture from FreeShow</li>
+        <li>17 camera frames with automatic camera placement</li>
+      </ul>
+    </article>
+    <article class="app-card">
+      <p class="card-kicker mono">BROADCAST KIT</p>
+      <h2 class="card-title">Logos and files</h2>
+      <p>Transparent logos for OBS, FreeShow, print and the web, with the rest of the kit following.</p>
+      <a class="btn" href="/kit">Open the Broadcast Kit</a>
+    </article>
+  </section>
+
+  <section class="app-card team" aria-labelledby="team-title">
+    <div class="team-head">
+      <div>
+        <p class="card-kicker mono">MEDIA TEAM</p>
+        <h2 class="card-title" id="team-title">Who can sign in</h2>
+        <p>People sign in with their Google account. Only the addresses on this list can open Control.
+          <b>Admins</b> can change the list; <b>Operators</b> run the desk.</p>
+      </div>
+    </div>
+
+    <form class="add-form" id="add-form" hidden novalidate>
+      <label class="field"><span>Google email address</span>
+        <input id="add-email" type="email" inputmode="email" autocomplete="off" spellcheck="false" placeholder="name@gmail.com" required maxlength="254"></label>
+      <label class="field field-role"><span>Role</span>
+        <select id="add-role"><option value="operator">Operator</option><option value="admin">Admin</option></select></label>
+      <button class="btn" type="submit" id="add-btn">Add to team</button>
+    </form>
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+    <ul class="members" id="members" aria-busy="true"><li class="members-empty">Loading the team…</li></ul>
+    <p class="hint" id="readonly-hint" hidden>Only admins can add or remove people.</p>
+  </section>
+
+  <section class="app-card" id="log-card" hidden aria-labelledby="log-title">
+    <p class="card-kicker mono">ACTIVITY</p>
+    <h2 class="card-title" id="log-title">Recent team changes</h2>
+    <ol class="log" id="log"></ol>
+  </section>
+</main>
+</body>
+</html>

@@ -4,7 +4,11 @@
   "type": "module",
   "scripts": {
     "build": "python3 tools/build.py",
-    "dev": "python3 tools/build.py && node tools/serve.mjs",
-    "deploy": "python3 tools/build.py && npx wrangler deploy"
+    "dev": "python3 tools/build.py && wrangler dev",
+    "test": "node --test tests/*.test.mjs",
+    "deploy": "python3 tools/build.py && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.169.0"
   }
 }

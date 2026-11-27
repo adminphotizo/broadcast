@@ -4,7 +4,7 @@
 Usage:  python3 tools/build.py
 Everything organisation-specific comes from brand.json, so nothing is typed twice.
 """
-import html, json, math, random, shutil
+import html, json, math, random, shutil, struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -159,6 +159,15 @@ def frames():
     assert len(F) == 17
     return "\n".join(items)
 
+# ---------------------------------------------------------------- Broadcast Kit downloads (brand/processed)
+DOWNLOADS = [
+    ("ring-logo-white.png", "Ring logo · white lettering", "Dark backgrounds, OBS, video, stings", "dark"),
+    ("ring-logo-violet.png", "Ring logo · violet lettering", "White or light backgrounds, print, web", "light"),
+    ("logo-white-hd.png", "Logo · white", "Dark backgrounds, lower thirds, corner bug", "dark"),
+    ("logo-violet-hd.png", "Logo · violet", "Letters, slides and documents on white", "light"),
+    ("mark-white.png", "Flame mark · white", "Small corner watermark, social icons", "dark"),
+]
+
 # ---------------------------------------------------------------- assemble
 def main():
     if DIST.exists():
@@ -169,11 +178,34 @@ def main():
     (DIST / "assets/style.css").write_text(css)
 
     kit = B.get("kitUrl") or ""
-    if kit:
+    if kit:  # the full kit site (GitHub Pages) once it is published
         kit_href, kit_attrs = e(kit), ' target="_blank" rel="noopener"'
         kit_newtab, kit_cta = "<small>OPENS IN A NEW TAB</small>", "Open the Broadcast Kit"
-    else:  # kit not published yet: point at the build plan on this page
-        kit_href, kit_attrs, kit_newtab, kit_cta = "#kit", "", "<small>COMING IN PHASE 1–2</small>", "See the build plan"
+    else:
+        kit_href, kit_attrs = "/kit", ""
+        kit_newtab, kit_cta = "<small>LOGOS NOW · MORE COMING</small>", "Open the Broadcast Kit"
+
+    def bar(current):
+        tabs = [("home", "/", "Home", ""), ("control", "/control", "Control", ""), ("kit", kit_href, "Broadcast Kit", kit_attrs)]
+        cur = ' aria-current="page"'
+        links = "".join(f'<a href="{h}"{a}{cur if k == current else ""}>{t}</a>' for k, h, t, a in tabs)
+        return ('<header class="bar">\n  <a class="brand" href="/" aria-label="' + e(B["orgName"]) + ' Broadcast Studio home">\n'
+                '    <img src="/assets/mark-white.png" alt="" width="29" height="92">\n'
+                '    <span class="brand-text"><b>' + e(B["wordmark"]) + '</b><small>BROADCAST STUDIO</small></span>\n  </a>\n'
+                '  <nav class="tabs" aria-label="Main">' + links + '</nav>\n</header>')
+
+    # Downloads for /kit: processed brand files, copied next to the site
+    (DIST / "assets/brand").mkdir(parents=True, exist_ok=True)
+    downloads = []
+    for fname, title, use, tone in DOWNLOADS:
+        src = ROOT / "brand/processed" / fname
+        shutil.copy2(src, DIST / "assets/brand" / fname)
+        w, h = struct.unpack(">II", src.read_bytes()[16:24])  # PNG IHDR; no Pillow needed on the build machine
+        size = src.stat().st_size
+        downloads.append(
+            f'<li class="dl dl-{tone}"><div class="dl-prev"><img src="/assets/brand/{fname}" alt="" loading="lazy" width="{w}" height="{h}"></div>'
+            f'<div class="dl-info"><b>{e(title)}</b><span>{e(use)}</span><span class="mono">PNG · {w}×{h} · {size/1024/1024:.1f} MB</span></div>'
+            f'<a class="btn btn-small" href="/assets/brand/{fname}" download>Download</a></li>'.replace(" 0.0 MB", " <0.1 MB"))
 
     cats = "\n".join(f'<li class="cat"><div class="cat-head"><span class="cat-num mono">{n:02d}</span>'
                      f'<span class="cat-name">{e(name)}</span></div><p>{e(desc)}</p></li>' for n, name, desc in CATS)
@@ -189,13 +221,17 @@ def main():
         "WEBSITE": e(web), "WEBSITE_LABEL": e(web.replace("https://", "").rstrip("/")),
         "KIT_HREF": kit_href, "KIT_ATTRS": kit_attrs, "KIT_NEWTAB": kit_newtab, "KIT_CTA": kit_cta,
         "GLOBE_SVG": g_svg, "CATEGORIES": cats, "FRAMES": frames(),
+        "BAR_HOME": bar("home"), "BAR_CONTROL": bar("control"), "BAR_KIT": bar("kit"), "DOWNLOADS": "\n".join(downloads),
     }
-    page = (SITE / "index.template.html").read_text()
-    for k, v in rep.items():
-        page = page.replace("{{" + k + "}}", v)
-    assert "{{" not in page and "{{" not in css, "unfilled placeholder"
-    assert 'style="' not in page, "inline style would break the strict CSP"
-    (DIST / "index.html").write_text(page)
+    for name in ("index", "control", "kit"):
+        page = (SITE / f"{name}.template.html").read_text()
+        for k, v in rep.items():
+            page = page.replace("{{" + k + "}}", v)
+        assert "{{" not in page, f"unfilled placeholder in {name}"
+        assert 'style="' not in page, "inline style would break the strict CSP"
+        assert "<script" not in page or name == "control", "only the control page may load a script"
+        (DIST / f"{name}.html").write_text(page)
+    assert "{{" not in css
     total = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())
     print(f"built dist/ ({total/1024:.0f} KB)")
 
