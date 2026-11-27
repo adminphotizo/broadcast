@@ -25,6 +25,7 @@
       <a class="btn" href="{{KIT_ZIP_FULL}}" download>Full offline kit <small class="mono">{{KIT_ZIP_FULL_SIZE}}</small></a>
       <a class="btn btn-ghost" href="{{KIT_ZIP_OBS}}" download>OBS kit <small class="mono">{{KIT_ZIP_OBS_SIZE}}</small></a>
       <a class="btn btn-ghost" href="{{KIT_ZIP_FS}}" download>FreeShow kit <small class="mono">{{KIT_ZIP_FS_SIZE}}</small></a>
+      <a class="btn btn-ghost" href="{{KIT_ZIP_FRAMES}}" download>Camera frames <small class="mono">{{KIT_ZIP_FRAMES_SIZE}}</small></a>
       <a class="btn btn-ghost" href="#setup">Setup guide</a>
     </div>
   </div>
@@ -64,9 +65,21 @@
   <ul class="kv-pngs">{{KIT_FS_OVERLAYS}}</ul>
 </section>
 
+<section class="block" id="frames" aria-labelledby="frames-title">
+  <h2 id="frames-title">Camera frames</h2>
+  <p class="lede">17 frames, each a branded panel with see-through windows: your cameras go behind it in OBS. Labels and panel text stay editable. Window positions are for the default settings (margin 60, gap 24); Control's <b>OBS position</b> box shows them for any settings. <a class="inline-link" href="{{KIT_ZIP_FRAMES}}" download>Download all frames ({{KIT_ZIP_FRAMES_SIZE}})</a>.</p>
+  <div class="bg-switch" role="radiogroup" aria-label="Frame look">
+    <input type="radio" name="fl" id="fl-bold" checked><label for="fl-bold">Bold 3D</label>
+    <input type="radio" name="fl" id="fl-flat"><label for="fl-flat">Flat</label>
+  </div>
+  <ul class="dl-grid kv-grid">
+{{KIT_FRAMES}}
+  </ul>
+</section>
+
 <section class="block" id="obs" aria-labelledby="obs-title">
   <h2 id="obs-title">OBS kit</h2>
-  <p class="lede">A complete scene collection for Windows and Mac with a branded stinger (cut at 1.2 s), a service countdown and nested overlay scenes. <a class="inline-link" href="{{KIT_ZIP_OBS}}" download>Download the OBS kit ({{KIT_ZIP_OBS_SIZE}})</a>.</p>
+  <p class="lede">A complete scene collection for Windows and Mac with a branded stinger (cut at 1.2 s), a service countdown, nested overlay scenes and a ready scene for every camera frame (cameras already placed in the windows). <a class="inline-link" href="{{KIT_ZIP_OBS}}" download>Download the OBS kit ({{KIT_ZIP_OBS_SIZE}})</a>.</p>
   <ol class="steps">
     <li>Unzip and put the <b>{{SHORT}}</b> folder at <code>C:\{{SHORT}}</code> (Windows) or <code>/Users/Shared/{{SHORT}}</code> (Mac).</li>
     <li>OBS › Settings › Video: canvas and output <b>1920 × 1080</b>.</li>
@@ -107,7 +120,6 @@
   <h2 id="next-title">Still to come</h2>
   <ul class="next-list">
     <li><span class="mono">PHASE 4</span><p><b>Link program</b> for the FreeShow computer: Scripture from FreeShow on the stream automatically</p></li>
-    <li><span class="mono">PHASE 5</span><p><b>17 camera frames</b> as PNG, WebM, OBS scenes and FreeShow overlays</p></li>
   </ul>
 </section>
 </main>

@@ -1,6 +1,7 @@
 // The graphics desk on /control: screens, template library, split editor with Send-to switches, rundown, speaker timer.
 import { TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState } from "./core.js";
 import { renderGraphic, fitAll, tickAll, visibleFor } from "./render.js";
+import { frameGeometry, placed, LINK_DEFAULTS } from "./frames.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -87,6 +88,7 @@ function renderAll() {
   renderRundown();
   renderPanes();
   renderTimerReadout();
+  renderCamSettings();
 }
 
 let lastPresence = null;
@@ -268,6 +270,36 @@ function renderPane(i, el) {
   body.querySelectorAll(".pe-step").forEach((b) => { b.disabled = pages.length < 2; });
   body.querySelector(".pe-show").textContent = it.state === "on" ? "Show again" : "Show";
   drawPreview(body.querySelector(".pe-prev"), it);
+  if (t.kind === "frame") renderObsBox(body.querySelector(".pe-obs"), it, t);
+}
+
+// OBS position box: where to put each camera in OBS by hand (top-left alignment, canvas 1920×1080).
+function renderObsBox(box, it, t) {
+  const geo = frameGeometry(t.frame, it.data);
+  const rows = geo.windows.filter((w) => w.source !== "Nothing");
+  const key = JSON.stringify(rows.map((w) => [w.x, w.y, w.w, w.h, w.source, w.label]));
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const head = h("div", "obs-head");
+  head.append(h("b", null, "OBS position"), h("span", null, "Canvas 1920×1080 · Edit Transform › Positional alignment Top Left · Bounding box: Scale to outer bounds, Crop to bounding box"));
+  const table = h("table", "obs-table");
+  const tr = h("tr"); for (const c of ["Window", "Camera", "X", "Y", "W", "H", ""]) tr.append(h("th", null, c));
+  const thead = h("thead"); thead.append(tr); table.append(thead);
+  const tb = h("tbody");
+  rows.forEach((w0, i) => {
+    const w = placed(w0, it.pos?.obs);
+    const row = h("tr");
+    row.append(h("td", null, w.label || `Window ${i + 1}`), h("td", null, w.source), h("td", "mono", String(w.x)), h("td", "mono", String(w.y)), h("td", "mono", String(w.w)), h("td", "mono", String(w.h)));
+    const td = h("td");
+    td.append(btn("Copy", "btn-ghost btn-small", async () => {
+      const txt = `X ${w.x}  Y ${w.y}  W ${w.w}  H ${w.h}`;
+      try { await navigator.clipboard.writeText(txt); toast(`Copied ${w.source}: ${txt}`, "ok"); } catch { prompt("Copy:", txt); }
+    }, `Copy the position for ${w.source}`));
+    row.append(td);
+    tb.append(row);
+  });
+  table.append(tb);
+  box.replaceChildren(head, table);
 }
 
 function drawPreview(box, it) {
@@ -334,6 +366,7 @@ function buildForm(i, it, t) {
 
   // preview + actions
   frag.append(h("div", "pe-prev"));
+  if (t.kind === "frame") frag.append(h("div", "pe-obs"));
   const bar = h("div", "pe-actions");
   const show = btn("Show", "pe-show btn-show", () => takeItem(i), "Show on the chosen screens (Space)");
   const hide = btn("Hide", "btn-danger", () => op({ t: "hide", id: it.id }), "Take it off (Esc)");
@@ -394,6 +427,36 @@ function setupTimer() {
   $("#tm-minus").addEventListener("click", () => op({ t: "timer", action: "add", ms: -60000 }));
   $("#tm-plus").addEventListener("click", () => op({ t: "timer", action: "add", ms: 60000 }));
   $("#tm-reset").addEventListener("click", () => op({ t: "timer", action: "reset" }));
+}
+
+// ---------------------------------------------------------------- camera frames in OBS (automatic placement settings)
+const NAME_LABELS = { cam1: "Camera 1", cam2: "Camera 2", cam3: "Camera 3", cam4: "Camera 4", camSlides: "Slides", camGuest: "Guest" };
+let camRendered = "";
+function renderCamSettings() {
+  const box = $("#d-cam");
+  if (!box) return;
+  const link = state.link || LINK_DEFAULTS;
+  const key = JSON.stringify(link);
+  if (camRendered === key || box.contains(document.activeElement)) return;
+  camRendered = key;
+  const auto = h("label", "field field-toggle cam-auto");
+  const cb = h("input"); cb.type = "checkbox"; cb.id = "cam-auto"; cb.checked = link.camAuto;
+  auto.append(cb, h("span", null, "Place cameras in OBS automatically when a frame is shown"));
+  const fit = h("label", "field"); fit.append(h("span", null, "How cameras fill a window"));
+  const sel = h("select"); sel.id = "cam-fit";
+  for (const [v, l] of [["fill", "Fill the window (crop the edges)"], ["fit", "Fit inside the window (no crop)"]]) { const o = h("option", null, l); o.value = v; sel.append(o); }
+  sel.value = link.camFit; fit.append(sel);
+  const names = h("div", "cam-names");
+  for (const [k, label] of Object.entries(NAME_LABELS)) {
+    const f = h("label", "field"); f.append(h("span", null, `OBS source for ${label}`));
+    const inp = h("input"); inp.type = "text"; inp.maxLength = 60; inp.value = link.names[k]; inp.dataset.k = k;
+    f.append(inp); names.append(f);
+  }
+  const save = btn("Save camera settings", "btn-small", () => {
+    const n = {}; names.querySelectorAll("input").forEach((i) => { n[i.dataset.k] = i.value; });
+    op({ t: "link", patch: { camAuto: cb.checked, camFit: sel.value, names: n } }).then((r) => { if (r.t === "ack") toast("Camera settings saved.", "ok"); });
+  });
+  box.replaceChildren(auto, fit, names, save);
 }
 
 // ---------------------------------------------------------------- activity

@@ -1,6 +1,8 @@
 // Broadcast Studio core: templates, validation and the on-air rules.
 // Pure JavaScript with no DOM or Node APIs, so the Worker (Durable Object), the control desk and the screens share it.
 
+import { FRAMES, frameFields, frameSample, cleanLink, LINK_DEFAULTS, camPlan as framesCamPlan } from "./frames.js";
+
 export const OUTPUTS = ["obs", "freeshow", "stage"];
 export const OUTPUT_NAMES = { obs: "OBS", freeshow: "FreeShow", stage: "Stage" };
 export const TZ = "Europe/London";
@@ -12,7 +14,7 @@ export const SLOTS = {
 };
 
 export const CATEGORIES = {
-  1: "Worship", 2: "Scripture", 3: "Sermon", 4: "Names", 5: "Announcements", 7: "Live graphics",
+  1: "Worship", 2: "Scripture", 3: "Sermon", 4: "Names", 5: "Announcements", 6: "Camera frames", 7: "Live graphics",
   8: "Countdowns", 14: "Special", 17: "Speaker timers", 18: "Announcement scrolls",
 };
 
@@ -87,9 +89,15 @@ export const TEMPLATES = [
       ...(key === "daily" ? [tog("date", "Show today's date", { def: true })] : [])],
     sample: { label: def, text: key === "emergency" ? "Please follow the stewards' directions." : "Type the announcement here.", speed: key === "emergency" ? 2 : 3, ...(key === "daily" ? { date: true } : {}) },
   })),
+  // Category 6: the 17 camera frames (geometry in frames.js). They go to OBS by default; OBS carries the cameras.
+  ...FRAMES.map((f) => T({ id: `frame_${f.id}`, num: f.num, cat: 6, name: f.name, kind: "frame", frame: f.id, slot: "frame", targets: ON_OBS,
+    fields: frameFields(f), sample: frameSample(f) })),
 ];
 
 export const TEMPLATE_BY_ID = Object.fromEntries(TEMPLATES.map((t) => [t.id, t]));
+export const frameOf = (templateId) => TEMPLATE_BY_ID[templateId]?.frame;
+/** Automatic camera placement plan for the link program (null when switched off). */
+export const camPlan = (state) => framesCamPlan(state, frameOf);
 
 // ------------------------------------------------------------------ paging (Next / Prev)
 function greedy(words, max) {
@@ -119,8 +127,9 @@ export function pagesOf(item) {
   const t = TEMPLATE_BY_ID[item.template];
   const d = item.data || {};
   if (!t) return [""];
-  if (t.kind === "lyrics") {
-    const lines = String(d.lyrics || "").split("\n").map((s) => s.trim());
+  if (t.kind === "frame" && t.frame === "scripture") return splitPages(d.text, 230);
+  if (t.kind === "lyrics" || (t.kind === "frame" && t.frame === "lyrics")) {
+    const lines = String((t.kind === "lyrics" ? d.lyrics : d.text) || "").split("\n").map((s) => s.trim());
     const per = d.lines === 1 ? 1 : 2;
     const pages = [];
     let block = [];
@@ -172,7 +181,7 @@ export function cleanTargets(raw, fallback) {
 }
 
 export function emptyState() {
-  return { v: 1, items: {}, order: [], timer: { mode: "idle", durationMs: 0, remainingMs: 0, endsAt: 0, label: "", finishBy: "", graceMs: 0 } };
+  return { v: 1, items: {}, order: [], timer: { mode: "idle", durationMs: 0, remainingMs: 0, endsAt: 0, label: "", finishBy: "", graceMs: 0 }, link: structuredClone(LINK_DEFAULTS) };
 }
 
 // Fills in anything a saved room is missing (rooms saved by older versions).
@@ -186,7 +195,8 @@ export function normaliseState(s) {
   }
   const order = (Array.isArray(s.order) ? s.order : []).filter((id) => items[id]);
   for (const id of Object.keys(items)) if (!order.includes(id)) order.push(id);
-  return { v: 1, items, order, timer: { ...base.timer, ...(s.timer || {}) } };
+  // Rooms saved before camera frames existed have no camera settings: always merge the defaults.
+  return { v: 1, items, order, timer: { ...base.timer, ...(s.timer || {}) }, link: cleanLink(s.link) };
 }
 
 // ------------------------------------------------------------------ the on-air rules (one reducer)
@@ -284,6 +294,11 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
     }
     case "timer":
       return timerOp(s, op, now, who);
+    case "link": {
+      const p = op.patch && typeof op.patch === "object" ? op.patch : {};
+      s.link = cleanLink({ ...s.link, ...p, names: { ...s.link.names, ...(p.names || {}) } });
+      return { state: s, log: "changed the camera placement settings" };
+    }
     default:
       return { error: "Unknown action." };
   }

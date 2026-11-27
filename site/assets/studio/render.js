@@ -1,6 +1,7 @@
 // Draws one graphic as DOM. Shared by the screens (/o/obs, /o/freeshow, /o/stage) and the desk's previews.
 // All text goes in with textContent, so nothing typed can become markup.
 import { TEMPLATE_BY_ID, pagesOf, pageIndex, timerView, fmtDur, zonedToUtc, ukClock, ukDate, SLOTS } from "./core.js";
+import { frameGeometry, STAGE } from "./frames.js";
 
 const h = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -143,6 +144,9 @@ export function renderGraphic(item, ctx) {
       root.append(bar);
       break;
     }
+    case "frame":
+      renderFrame(root, item, t, d, page, pages, ctx);
+      break;
     case "stageTimer": {
       const box = h("div", "st-box");
       box.dataset.tick = "stage";
@@ -154,6 +158,119 @@ export function renderGraphic(item, ctx) {
       root.append(h("div", null, t.name));
   }
   return root;
+}
+
+// ---------------------------------------------------------------- camera frames
+const SVG = "http://www.w3.org/2000/svg";
+const sv = (tag, attrs = {}, parent) => {
+  const n = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  if (parent) parent.append(n);
+  return n;
+};
+const rr = (x, y, w, h, r) => (r ? `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`
+  : `M${x} ${y}H${x + w}V${y + h}H${x}Z`);
+let frameSeq = 0;
+
+/** Draws a camera frame: an opaque branded panel with see-through windows (one SVG path, even-odd), outlines,
+ *  labels and text panels. The cameras themselves come from OBS underneath. ctx.hideText hides labels and panel text. */
+function renderFrame(root, item, t, d, page, pages, ctx) {
+  const geo = frameGeometry(t.frame, d);
+  const bold = d.look !== "flat";
+  const uid = `fr${++frameSeq}`;
+  root.classList.add(`fr-${t.frame}`, bold ? "fr-bold" : "fr-flat");
+  const svg = sv("svg", { viewBox: `0 0 ${STAGE.w} ${STAGE.h}`, width: STAGE.w, height: STAGE.h, class: "fr-svg" }, root);
+  const defs = sv("defs", {}, svg);
+  const lg = (id, stops, x2 = 1, y2 = 1) => { const g = sv("linearGradient", { id: `${uid}-${id}`, x1: 0, y1: 0, x2, y2 }, defs); for (const [o, c, a = 1] of stops) sv("stop", { offset: o, "stop-color": c, "stop-opacity": a }, g); };
+  lg("panel", [[0, "#3a1d78"], [0.55, "#1d0f3d"], [1, "#120a2a"]]);
+  lg("metal", [[0, "#fff3c4"], [0.3, "#ffc857"], [0.55, "#b77a1c"], [0.8, "#ffd98a"], [1, "#ff9f43"]], 1, 0);
+  lg("rib", [[0, "#ff6fc0", 0], [0.2, "#ff6fc0"], [0.6, "#ff9f43"], [1, "#8b6cff", 0]], 1, 0);
+  const holes = geo.windows.filter((w) => !w.plain);
+  if (geo.panel) {
+    const mask = sv("mask", { id: `${uid}-m` }, defs);
+    sv("rect", { width: STAGE.w, height: STAGE.h, fill: "#fff" }, mask);
+    for (const w of holes) sv("path", { d: rr(w.x, w.y, w.w, w.h, w.r), fill: "#000" }, mask);
+    sv("path", { d: `M0 0H${STAGE.w}V${STAGE.h}H0Z` + holes.map((w) => rr(w.x, w.y, w.w, w.h, w.r)).join(""), "fill-rule": "evenodd",
+      fill: bold ? `url(#${uid}-panel)` : "#1d0f3d", class: "fr-panel" }, svg);
+    if (bold) { // brand ribbon along the bottom, kept off the windows by the mask
+      const g = sv("g", { mask: `url(#${uid}-m)` }, svg);
+      sv("path", { d: `M-20 ${STAGE.h - 34}C${STAGE.w * 0.3} ${STAGE.h - 70} ${STAGE.w * 0.62} ${STAGE.h - 8} ${STAGE.w + 20} ${STAGE.h - 46}`, stroke: `url(#${uid}-rib)`, "stroke-width": 10, fill: "none", class: "fr-ribbon" }, g);
+      sv("path", { d: `M-20 ${STAGE.h - 16}C${STAGE.w * 0.35} ${STAGE.h - 44} ${STAGE.w * 0.66} ${STAGE.h + 4} ${STAGE.w + 20} ${STAGE.h - 26}`, stroke: `url(#${uid}-rib)`, "stroke-width": 4, fill: "none", opacity: 0.7 }, g);
+    }
+  }
+  if (geo.special === "ring") {
+    const w = geo.windows[0];
+    const ring = h("div", "fr-ring");
+    Object.assign(ring.style, { left: `${w.x - 8}px`, top: `${w.y - 8}px`, width: `${w.w + 16}px`, height: `${w.h + 16}px`, borderRadius: `${w.r + 8}px` });
+    root.append(ring);
+  } else if (geo.special === "corners") {
+    const w = geo.windows[0], L = Math.min(140, w.w / 5);
+    const c = (x, y, dx, dy) => `M${x} ${y + dy * L}V${y}H${x + dx * L}`;
+    sv("path", { d: [c(w.x, w.y, 1, 1), c(w.x + w.w, w.y, -1, 1), c(w.x + w.w, w.y + w.h, -1, -1), c(w.x, w.y + w.h, 1, -1)].join(""),
+      stroke: bold ? `url(#${uid}-metal)` : "#ffc857", "stroke-width": bold ? 12 : 6, fill: "none", "stroke-linecap": "round", class: "fr-corners" }, svg);
+  } else if (geo.special !== "labels") {
+    for (const w of holes) {
+      const dpath = rr(w.x, w.y, w.w, w.h, w.r);
+      if (bold) {
+        sv("path", { d: dpath, stroke: "#0a0418", "stroke-width": 12, fill: "none", opacity: 0.55 }, svg);        // bevel shadow
+        sv("path", { d: dpath, stroke: `url(#${uid}-metal)`, "stroke-width": 7, fill: "none" }, svg);              // metallic edge
+        const inner = rr(w.x + 5, w.y + 5, w.w - 10, w.h - 10, Math.max(0, w.r - 5));
+        sv("path", { d: inner, stroke: "rgba(255,255,255,.35)", "stroke-width": 1.5, fill: "none" }, svg);         // inner highlight
+        sv("path", { d: dpath, stroke: "#fffbe8", "stroke-width": 7, fill: "none", pathLength: 1000, class: "fr-sweep" }, svg);
+      } else {
+        sv("path", { d: dpath, stroke: "#c9b8ff", "stroke-width": 2.5, fill: "none" }, svg);
+        sv("path", { d: dpath, stroke: "#ffc857", "stroke-width": 2.5, fill: "none", pathLength: 1000, class: "fr-sweep fr-sweep-flat" }, svg);
+      }
+    }
+  }
+  if (t.frame === "full" && geo.panel && d.margin >= 40 && !ctx.hideText) {
+    const lg2 = h("img", "fr-logo"); lg2.src = "/assets/logo-white.png"; lg2.alt = "";
+    const hgt = Math.min(110, d.margin * 0.8);
+    Object.assign(lg2.style, { height: `${hgt}px`, right: `${d.margin + 20}px`, top: `${(d.margin - hgt) / 2}px` });
+    root.append(lg2);
+  }
+  // window labels
+  if (d.labels && !ctx.hideText) {
+    for (const w of geo.windows) {
+      if (w.plain || !w.label) continue;
+      const chip = h("div", "fr-label", w.label);
+      Object.assign(chip.style, { left: `${w.x + 22}px`, top: `${w.y + w.h - 64}px`, maxWidth: `${w.w - 44}px` });
+      root.append(chip);
+    }
+  }
+  // text panels
+  for (const p of geo.panels) {
+    const el = h("div", `fr-pane fr-pane-${p.kind}`);
+    Object.assign(el.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${p.w}px`, height: `${p.h}px` });
+    root.append(el);
+    if (ctx.hideText) continue;
+    if (p.kind === "scripture") {
+      el.append(h("div", "fp-ref", d.ref));
+      el.append(h("div", "fp-verse fit", page));
+      if (pages.length > 1) el.append(h("div", "fp-page", `${pageIndex(item) + 1} / ${pages.length}`));
+    } else if (p.kind === "lyrics") {
+      const b = h("div", "fp-lyrics fit");
+      for (const line of page.split("\n")) b.append(h("div", null, line));
+      el.append(b);
+    } else if (p.kind === "caption") {
+      const m = h("img", "fp-mark"); m.src = "/assets/mark-white.png"; m.alt = "";
+      el.append(m, h("div", "fp-caption fit", d.caption));
+    } else if (p.kind === "strap1" || p.kind === "strap2") {
+      const i = p.kind.slice(-1);
+      el.append(h("div", "fp-name fit-line", d[`name${i}`]), h("div", "fp-title", d[`title${i}`]));
+    } else if (p.kind === "from") {
+      el.append(h("div", "fp-kicker", "Joining us from"), h("div", "fp-heading fit", d.from));
+    } else if (p.kind === "announce") {
+      if (d.kicker) el.append(h("div", "fp-kicker", d.kicker));
+      el.append(h("div", "fp-heading fit-line", d.heading));
+      if (d.body) el.append(h("div", "fp-body fit", d.body));
+    } else if (p.kind === "countdown") {
+      el.append(h("div", "fp-heading", d.heading));
+      const tiles = h("div", "cd-tiles fp-tiles");
+      tiles.dataset.tick = "countdown"; tiles.dataset.at = String(zonedToUtc(d.at)); tiles.dataset.after = "Starting now";
+      el.append(tiles);
+    }
+  }
 }
 
 /** Shrinks text marked .fit / .fit-line until it fits its box (text never overflows). */

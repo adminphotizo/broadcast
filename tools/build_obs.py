@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 B = json.loads((ROOT / "brand.json").read_text())
 S = B["short"]
 MEDIA = ROOT / "kit/media"
+FRAMES_DIR = ROOT / "kit/frames"
 OUT = ROOT / "dist-kit/obs"
 NS = uuid.UUID("6f1c5c1e-4a1b-4d8e-9b55-0c0ffee0b0b5")
 PLATFORMS = {"Windows": f"C:/{S}", "Mac": f"/Users/Shared/{S}"}
@@ -47,6 +48,9 @@ class Collection:
     def media(self, name, file, loop=True, restart=True):
         return self.source(name, "ffmpeg_source", {"local_file": self.path(f"media/{file}"), "is_local_file": True, "looping": loop,
                                                    "restart_on_activate": restart, "close_when_inactive": False, "hw_decode": False, "clear_on_media_end": not loop})
+    def frame_media(self, name, file):
+        return self.source(name, "ffmpeg_source", {"local_file": self.path(f"frames/{file}"), "is_local_file": True, "looping": True,
+                                                   "restart_on_activate": False, "close_when_inactive": False, "hw_decode": False})
     def image(self, name, file):
         return self.source(name, "image_source", {"file": self.path(f"media/{file}"), "unload": False})
     def text(self, name, text, size=72, color="#FFFFFF", face="Arial", bold=True):
@@ -114,6 +118,25 @@ def build(platform, base):
     ]
     for name, items in scenes:
         c.scene(name, items)
+    # Camera frames: frame on top, cameras behind it in the windows (scale to outer bounds + crop), text editable.
+    geo = json.loads((FRAMES_DIR / "frames.json").read_text())
+    panel_text = {"scripture": "Scripture text", "lyrics": "Lyrics", "caption": "Caption", "strap1": "Name 1", "strap2": "Name 2",
+                  "from": "Joining us from", "announce": "Announcement", "countdown": "Countdown"}
+    for f in geo["frames"]:
+        media = c.frame_media(f"{S} Frame {f['name']}", f"{S}-Frame-{f['slug']}-Bold.webm")
+        items = []
+        for w in f["windows"]:
+            if w["source"] == "Nothing" or w["source"] in [i["src"] for i in items]: continue
+            items.append({"src": w["source"], "x": float(w["x"]), "y": float(w["y"]), "bounds_type": 3, "bw": float(w["w"]), "bh": float(w["h"]), "bounds_crop": True})
+        items.append(full(media))
+        if f["sample"].get("labels"):
+            for w in f["windows"]:
+                if w.get("plain") or not w["label"]: continue
+                items.append({"src": c.text(f"{f['name']} · {w['label']}", w["label"], 28), "x": float(w["x"] + 30), "y": float(w["y"] + w["h"] - 58)})
+        for pnl in f["panels"]:
+            items.append({"src": c.text(f"{f['name']} · {panel_text.get(pnl['kind'], pnl['kind'])}", panel_text.get(pnl["kind"], ""), 40), "x": float(pnl["x"] + 40), "y": float(pnl["y"] + 40)})
+        c.scene(f"{S} Frame • {f['name']}", items)
+        scenes.append((f"{S} Frame • {f['name']}", items))
     coll = {
         "name": f"{S} Broadcast", "current_scene": "Starting Soon", "current_program_scene": "Starting Soon",
         "scene_order": [{"name": n} for n, _ in scenes] + [{"name": "[Overlay] Corner Logo"}, {"name": "[Overlay] Lower Third"}],
@@ -138,7 +161,7 @@ def validate(coll, files):
     for n in [x["name"] for x in coll["scene_order"]] + [coll["current_scene"]]:
         assert names.get(n, {}).get("id") == "scene", f"scene {n} missing"
     for rel in files:
-        local = MEDIA / rel.split("/", 1)[1] if rel.startswith("media/") else ROOT / "kit/obs" / rel
+        local = MEDIA / rel.split("/", 1)[1] if rel.startswith("media/") else FRAMES_DIR / rel.split("/", 1)[1] if rel.startswith("frames/") else ROOT / "kit/obs" / rel
         assert local.exists(), f"file missing: {rel}"
 
 def main():
@@ -152,7 +175,7 @@ def main():
         (folder / f"{S}-Scenes-{platform}.json").write_text(json.dumps(coll, indent=1))
         print(f"OBS collection ({platform}): {len(coll['sources'])} sources, {len(files)} files")
     for rel in sorted(all_files):
-        src = MEDIA / rel.split("/", 1)[1] if rel.startswith("media/") else ROOT / "kit/obs" / rel
+        src = MEDIA / rel.split("/", 1)[1] if rel.startswith("media/") else FRAMES_DIR / rel.split("/", 1)[1] if rel.startswith("frames/") else ROOT / "kit/obs" / rel
         dst = folder / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)

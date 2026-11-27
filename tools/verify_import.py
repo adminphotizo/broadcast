@@ -72,7 +72,7 @@ def check(path: Path) -> list:
     return errs
 
 def main():
-    files = sorted((ROOT / "dist-kit/freeshow").glob("*.fs*"))
+    files = sorted((ROOT / "dist-kit/freeshow").glob("*.fs*")) + sorted((ROOT / "dist-kit/frames-freeshow").glob("*.fs*"))
     if not files:
         sys.exit("no FreeShow files found; run tools/build_freeshow.py first")
     errors = [e for f in files for e in check(f)]

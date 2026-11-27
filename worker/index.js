@@ -192,7 +192,7 @@ export default {
     if (path === "/" || path === "/index.html") return asset(env, request, "/index.html", PUBLIC_CSP);
     if (path === "/kit" || path === "/kit/") return asset(env, request, "/kit.html", KIT_CSP);
     // Kit files: media, FreeShow files and the download zips
-    if (/^\/kit\/(media|freeshow|downloads)\//.test(path)) return asset(env, request, path, KIT_CSP, "public, max-age=3600");
+    if (/^\/kit\/(media|freeshow|downloads|frames)\//.test(path)) return asset(env, request, path, KIT_CSP, "public, max-age=3600");
     if (path.startsWith("/assets/")) {
       // Fonts and version-stamped files (?v=) never change at the same address; everything else is re-checked hourly.
       const long = path.includes("/fonts/") || url.searchParams.has("v") ? "public, max-age=31536000, immutable"

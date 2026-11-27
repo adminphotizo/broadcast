@@ -1,0 +1,702 @@
+{
+ "stage": {
+  "w": 1920,
+  "h": 1080
+ },
+ "note": "Default settings (margin 60, gap 24). Positions are top-left x, y, width, height in 1920×1080 pixels.",
+ "frames": [
+  {
+   "num": 76,
+   "id": "full",
+   "name": "Full Camera Frame",
+   "slug": "Full-Camera-Frame",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 1800,
+     "h": 960,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 80,
+   "id": "pip",
+   "name": "Picture-in-Picture",
+   "slug": "Picture-in-Picture",
+   "panel": false,
+   "special": null,
+   "windows": [
+    {
+     "x": 0,
+     "y": 0,
+     "w": 1920,
+     "h": 1080,
+     "label": "Main",
+     "source": "Camera 1",
+     "plain": true
+    },
+    {
+     "x": 1322,
+     "y": 718,
+     "w": 538,
+     "h": 302,
+     "label": "Inset",
+     "source": "Camera 2"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "size": 28,
+    "corner": "bottom-right",
+    "l1": "Main",
+    "s1": "Camera 1",
+    "l2": "Inset",
+    "s2": "Camera 2"
+   }
+  },
+  {
+   "num": 81,
+   "id": "dual",
+   "name": "Dual Camera",
+   "slug": "Dual-Camera",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 290,
+     "w": 888,
+     "h": 500,
+     "label": "Camera 1",
+     "source": "Camera 1"
+    },
+    {
+     "x": 972,
+     "y": 290,
+     "w": 888,
+     "h": 500,
+     "label": "Camera 2",
+     "source": "Camera 2"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "l1": "Camera 1",
+    "s1": "Camera 1",
+    "l2": "Camera 2",
+    "s2": "Camera 2"
+   }
+  },
+  {
+   "num": 83,
+   "id": "split",
+   "name": "Split Screen",
+   "slug": "Split-Screen",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 888,
+     "h": 960,
+     "label": "Left",
+     "source": "Camera 1"
+    },
+    {
+     "x": 972,
+     "y": 60,
+     "w": 888,
+     "h": 960,
+     "label": "Right",
+     "source": "Camera 2"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "ratio": 50,
+    "l1": "Left",
+    "s1": "Camera 1",
+    "l2": "Right",
+    "s2": "Camera 2"
+   }
+  },
+  {
+   "num": 82,
+   "id": "triple",
+   "name": "Triple Camera",
+   "slug": "Triple-Camera",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 203,
+     "w": 1198,
+     "h": 674,
+     "label": "Main",
+     "source": "Camera 1"
+    },
+    {
+     "x": 1282,
+     "y": 203,
+     "w": 578,
+     "h": 325,
+     "label": "Camera 2",
+     "source": "Camera 2"
+    },
+    {
+     "x": 1282,
+     "y": 552,
+     "w": 578,
+     "h": 325,
+     "label": "Camera 3",
+     "source": "Camera 3"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "l1": "Main",
+    "s1": "Camera 1",
+    "l2": "Camera 2",
+    "s2": "Camera 2",
+    "l3": "Camera 3",
+    "s3": "Camera 3"
+   }
+  },
+  {
+   "num": 239,
+   "id": "quad",
+   "name": "Quad Multi-Camera",
+   "slug": "Quad-Multi-Camera",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 116,
+     "y": 60,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 1",
+     "source": "Camera 1"
+    },
+    {
+     "x": 972,
+     "y": 60,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 2",
+     "source": "Camera 2"
+    },
+    {
+     "x": 116,
+     "y": 552,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 3",
+     "source": "Camera 3"
+    },
+    {
+     "x": 972,
+     "y": 552,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 4",
+     "source": "Camera 4"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "l1": "Camera 1",
+    "s1": "Camera 1",
+    "l2": "Camera 2",
+    "s2": "Camera 2",
+    "l3": "Camera 3",
+    "s3": "Camera 3",
+    "l4": "Camera 4",
+    "s4": "Camera 4"
+   }
+  },
+  {
+   "num": 86,
+   "id": "scripture",
+   "name": "Camera + Scripture",
+   "slug": "Camera-Scripture",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 1030,
+     "h": 960,
+     "label": "Speaker",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "scripture",
+     "x": 1114,
+     "y": 60,
+     "w": 746,
+     "h": 960
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "ratio": 58,
+    "side": "left",
+    "ref": "Acts 10:38",
+    "text": "How God anointed Jesus of Nazareth with the Holy Ghost and with power: who went about doing good, and healing all that were oppressed of the devil; for God was with him.",
+    "l1": "Speaker",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 87,
+   "id": "lyrics",
+   "name": "Camera + Lyrics",
+   "slug": "Camera-Lyrics",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 1800,
+     "h": 676,
+     "label": "Worship",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "lyrics",
+     "x": 60,
+     "y": 760,
+     "w": 1800,
+     "h": 260
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "text": "Amazing grace, how sweet the sound\nThat saved a wretch like me",
+    "lines": 2,
+    "l1": "Worship",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 88,
+   "id": "present",
+   "name": "Camera + Presentation",
+   "slug": "Camera-Presentation",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 182,
+     "w": 1272,
+     "h": 716,
+     "label": "Slides",
+     "source": "Slides"
+    },
+    {
+     "x": 1356,
+     "y": 182,
+     "w": 504,
+     "h": 284,
+     "label": "Speaker",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "caption",
+     "x": 1356,
+     "y": 490,
+     "w": 504,
+     "h": 408
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "caption": "Today's message",
+    "l1": "Slides",
+    "s1": "Slides",
+    "l2": "Speaker",
+    "s2": "Camera 1"
+   }
+  },
+  {
+   "num": 89,
+   "id": "interview",
+   "name": "Interview / Testimony",
+   "slug": "Interview-Testimony",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 290,
+     "w": 888,
+     "h": 500,
+     "label": "Host",
+     "source": "Camera 1"
+    },
+    {
+     "x": 972,
+     "y": 290,
+     "w": 888,
+     "h": 500,
+     "label": "Guest",
+     "source": "Camera 2"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "strap1",
+     "x": 84,
+     "y": 660,
+     "w": 560,
+     "h": 106
+    },
+    {
+     "kind": "strap2",
+     "x": 996,
+     "y": 660,
+     "w": 560,
+     "h": 106
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "name1": "Host name",
+    "title1": "Photizo Fire",
+    "name2": "Guest name",
+    "title2": "Testimony",
+    "l1": "Host",
+    "s1": "Camera 1",
+    "l2": "Guest",
+    "s2": "Camera 2"
+   }
+  },
+  {
+   "num": 90,
+   "id": "guest",
+   "name": "Guest Video Call",
+   "slug": "Guest-Video-Call",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 192,
+     "w": 1236,
+     "h": 696,
+     "label": "Guest",
+     "source": "Guest"
+    },
+    {
+     "x": 1320,
+     "y": 192,
+     "w": 540,
+     "h": 304,
+     "label": "Here",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "from",
+     "x": 1320,
+     "y": 520,
+     "w": 540,
+     "h": 368
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "from": "Lagos, Nigeria",
+    "l1": "Guest",
+    "s1": "Guest",
+    "l2": "Here",
+    "s2": "Camera 1"
+   }
+  },
+  {
+   "num": 84,
+   "id": "vertical",
+   "name": "Vertical Camera",
+   "slug": "Vertical-Camera",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 690,
+     "y": 60,
+     "w": 540,
+     "h": 960,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "caption",
+     "x": 1254,
+     "y": 450,
+     "w": 520,
+     "h": 180
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "caption": "Live from Scarborough",
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 91,
+   "id": "border",
+   "name": "Live Camera Border",
+   "slug": "Live-Camera-Border",
+   "panel": false,
+   "special": "ring",
+   "windows": [
+    {
+     "x": 30,
+     "y": 30,
+     "w": 1860,
+     "h": 1020,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 30,
+    "gap": 24,
+    "labels": false,
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 92,
+   "id": "corners",
+   "name": "Corners",
+   "slug": "Corners",
+   "panel": false,
+   "special": "corners",
+   "windows": [
+    {
+     "x": 30,
+     "y": 30,
+     "w": 1860,
+     "h": 1020,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 30,
+    "gap": 24,
+    "labels": false,
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 240,
+   "id": "announce",
+   "name": "Camera + Announcement",
+   "slug": "Camera-Announcement",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 1066,
+     "h": 960,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "announce",
+     "x": 1150,
+     "y": 60,
+     "w": 710,
+     "h": 960
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "kicker": "This week",
+    "heading": "Prayer & Fire Night",
+    "body": "Friday 19:00 · Scarborough & online",
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 241,
+   "id": "countdown",
+   "name": "Camera + Countdown",
+   "slug": "Camera-Countdown",
+   "panel": true,
+   "special": null,
+   "windows": [
+    {
+     "x": 60,
+     "y": 60,
+     "w": 1066,
+     "h": 960,
+     "label": "Live",
+     "source": "Camera 1"
+    }
+   ],
+   "panels": [
+    {
+     "kind": "countdown",
+     "x": 1150,
+     "y": 60,
+     "w": 710,
+     "h": 960
+    }
+   ],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "heading": "Service starts in",
+    "at": "",
+    "l1": "Live",
+    "s1": "Camera 1"
+   }
+  },
+  {
+   "num": 93,
+   "id": "multiid",
+   "name": "Multi-Camera ID",
+   "slug": "Multi-Camera-ID",
+   "panel": false,
+   "special": "labels",
+   "windows": [
+    {
+     "x": 116,
+     "y": 60,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 1",
+     "source": "Camera 1"
+    },
+    {
+     "x": 972,
+     "y": 60,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 2",
+     "source": "Camera 2"
+    },
+    {
+     "x": 116,
+     "y": 552,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 3",
+     "source": "Camera 3"
+    },
+    {
+     "x": 972,
+     "y": 552,
+     "w": 832,
+     "h": 468,
+     "label": "Camera 4",
+     "source": "Camera 4"
+    }
+   ],
+   "panels": [],
+   "sample": {
+    "look": "bold",
+    "margin": 60,
+    "gap": 24,
+    "labels": true,
+    "layout": "quad",
+    "l1": "Camera 1",
+    "s1": "Camera 1",
+    "l2": "Camera 2",
+    "s2": "Camera 2",
+    "l3": "Camera 3",
+    "s3": "Camera 3",
+    "l4": "Camera 4",
+    "s4": "Camera 4"
+   }
+  }
+ ]
+}

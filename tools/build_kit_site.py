@@ -36,12 +36,25 @@ def build(dist: Path):
     for f in MEDIA.iterdir():
         shutil.copy2(f, out / "media" / f.name)
 
+    # Camera frames: geometry comes from the Studio's frames.js; the rendered files must match it.
+    fresh = ROOT / "dist-kit/frames.json"
+    fresh.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["node", str(ROOT / "tools/export_frame_geometry.mjs"), str(fresh)], check=True, capture_output=True)
+    committed = json.loads((ROOT / "kit/frames/frames.json").read_text())
+    if json.loads(fresh.read_text()) != committed:
+        sys.exit("Camera frame geometry changed since the frames were rendered: run tools/render_frames.sh and commit kit/frames/")
+    frames_out = out / "frames"
+    (frames_out / "freeshow").mkdir(parents=True, exist_ok=True)
+    for f in (ROOT / "kit/frames").iterdir(): shutil.copy2(f, frames_out / f.name)
+
     build_freeshow.main()
     r = subprocess.run([sys.executable, str(ROOT / "tools/verify_import.py")], capture_output=True, text=True)
     print(r.stdout.strip().splitlines()[-1])
     if r.returncode: sys.exit("FreeShow import check failed:\n" + r.stdout)
     build_obs.main()
     fs_dir, obs_dir = ROOT / "dist-kit/freeshow", ROOT / "dist-kit/obs"
+    ffs_dir = ROOT / "dist-kit/frames-freeshow"
+    for f in ffs_dir.iterdir(): shutil.copy2(f, frames_out / "freeshow" / f.name)
     (out / "freeshow").mkdir(exist_ok=True)
     for f in fs_dir.iterdir(): shutil.copy2(f, out / "freeshow" / f.name)
 
@@ -60,6 +73,7 @@ def build(dist: Path):
         zipdir(f"{S}-Broadcast-Kit.zip", [(ROOT / "kit/KIT-README.txt", "READ ME FIRST.txt")] + [(f, f"media/{f.name}") for f in media_files]
                + [(f, f"freeshow/{f.name}") for f in sorted(fs_dir.iterdir())] + [(f, f"logos/{f.name}") for f in logos]),
         zipdir(f"{S}-OBS-Kit.zip", [(f, str(f.relative_to(obs_dir))) for f in sorted(obs_dir.rglob("*")) if f.is_file()]),
+        zipdir(f"{S}-Camera-Frames.zip", [(f, f.name) for f in sorted((ROOT / "kit/frames").iterdir())] + [(f, f"freeshow/{f.name}") for f in sorted(ffs_dir.iterdir())]),
         zipdir(f"{S}-FreeShow-Kit.zip", [(ROOT / "kit/KIT-README.txt", "READ ME FIRST.txt")] + [(f, f.name) for f in sorted(fs_dir.iterdir())]),
     ]
     zinfo = {n: s for n, s in zips}
@@ -129,10 +143,24 @@ def build(dist: Path):
 
     media_rows = "".join(f'<tr><td><a href="/kit/media/{e(f.name)}" download>{e(f.name)}</a></td><td class="mono">{mb(f.stat().st_size)}</td></tr>' for f in media_files)
 
+    # ---- camera frames grid
+    geo = committed["frames"]
+    cards = []
+    for f in geo:
+        base = f"/kit/frames/{S}-Frame-{f['slug']}"
+        wins = "".join(f'<li><b>{e(w["source"])}</b> <span class="mono">X {w["x"]} · Y {w["y"]} · {w["w"]}×{w["h"]}</span></li>'
+                       for w in f["windows"] if w["source"] != "Nothing")
+        links = lambda L: (f'<div class="kv-btns fr-dl fr-dl-{L.lower()}"><a class="btn btn-small" href="{base}-{L}.png" download>PNG</a>'
+                           f'<a class="btn btn-ghost btn-small" href="{base}-{L}.webm" download>WebM</a>'
+                           f'<a class="btn btn-ghost btn-small" href="/kit/frames/freeshow/{S}-Frame-{f["slug"]}-{L}.fsoverlay" download>FreeShow</a></div>')
+        cards.append(f'<li class="kv kv-frame"><div class="kv-prev fr-prev"><img class="fr-bold-img" src="{base}-Bold.png" alt="" loading="lazy" width="1920" height="1080">'
+                     f'<img class="fr-flat-img" src="{base}-Flat.png" alt="" loading="lazy" width="1920" height="1080"></div>'
+                     f'<div class="dl-info"><b><span class="mono fr-num">#{f["num"]}</span> {e(f["name"])}</b><ul class="fr-wins">{wins}</ul></div>{links("Bold")}{links("Flat")}</li>')
     (dist / "assets/kit-templates.css").write_text("\n".join(css))
     return {
         "KIT_ZIP_FULL": f"/kit/downloads/{S}-Broadcast-Kit.zip", "KIT_ZIP_FULL_SIZE": mb(zinfo[f"{S}-Broadcast-Kit.zip"]),
         "KIT_ZIP_OBS": f"/kit/downloads/{S}-OBS-Kit.zip", "KIT_ZIP_OBS_SIZE": mb(zinfo[f"{S}-OBS-Kit.zip"]),
+        "KIT_ZIP_FRAMES": f"/kit/downloads/{S}-Camera-Frames.zip", "KIT_ZIP_FRAMES_SIZE": mb(zinfo[f"{S}-Camera-Frames.zip"]), "KIT_FRAMES": "\n".join(cards),
         "KIT_ZIP_FS": f"/kit/downloads/{S}-FreeShow-Kit.zip", "KIT_ZIP_FS_SIZE": mb(zinfo[f"{S}-FreeShow-Kit.zip"]),
         "KIT_HERO_VIDEO": f"/kit/media/{S}-Intro-Sting.webm", "KIT_HERO_POSTER": f"/kit/media/{S}-Intro-Sting-poster.png",
         "KIT_OVERLAYS": overlays, "KIT_BACKGROUNDS": backgrounds, "KIT_STILLS": "\n".join(stills), "KIT_TEMPLATES": "\n".join(previews),

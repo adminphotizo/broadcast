@@ -103,16 +103,44 @@ def referenced(obj):
         out.append(s[i:end]); i = end
     return sorted(set(out))
 
-def write(kind, obj):
+def write(kind, obj, out_dir=None):
+    obj = dict(obj)
+    fname = obj.pop("file", None) or obj["name"]
     files = referenced(obj)
     data = {kind: obj, "files": files}
     ext = ".fstemplate" if kind == "template" else ".fsoverlay"
-    out = OUT / f"{obj['name']}{ext}"
+    out = (out_dir or OUT) / f"{fname}{ext}"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("data.json", json.dumps(data, ensure_ascii=False, indent=1))
         for f in files:
             name = f.rsplit("/", 1)[1]
-            z.write(MEDIA / name, name, compress_type=zipfile.ZIP_STORED)  # media is already compressed
+            src = MEDIA / name if (MEDIA / name).exists() else FRAMES_DIR / name
+            z.write(src, name, compress_type=zipfile.ZIP_STORED)  # media is already compressed
+    return out
+
+FRAMES_DIR = ROOT / "kit/frames"
+OUT_FRAMES = ROOT / "dist-kit/frames-freeshow"
+
+def frame_overlays():
+    """One overlay per camera frame per look: the animated frame plus editable text for labels and panels."""
+    geo = json.loads((FRAMES_DIR / "frames.json").read_text())
+    sample = {"scripture": "{Scripture text}", "lyrics": "Lyrics", "caption": "Caption", "strap1": "Name 1", "strap2": "Name 2",
+              "from": "Joining us from", "announce": "Announcement", "countdown": "Countdown"}
+    out = []
+    for f in geo["frames"]:
+        for look in ("Bold", "Flat"):
+            file = f"{S}-Frame-{f['slug']}-{look}.webm"
+            assert (FRAMES_DIR / file).exists(), f"missing {file}: run tools/render_frames.sh"
+            items = [{"type": "media", "src": PLACEHOLDER + file, "style": box(0, 0, 1920, 1080), "fit": "contain", "loop": True, "muted": True}]
+            if f["sample"].get("labels"):
+                for w in f["windows"]:
+                    if not w.get("plain") and w["label"]:
+                        items.append(text_item(w["x"] + 22, w["y"] + w["h"] - 70, min(420, w["w"] - 44), 56, w["label"], 28, align="left"))
+            for pnl in f["panels"]:
+                items.append(text_item(pnl["x"] + 30, pnl["y"] + 30, pnl["w"] - 60, pnl["h"] - 60, sample.get(pnl["kind"], ""), 44))
+            # ids never contain "scripture" (FreeShow reserves those); file names use the slug (no "/")
+            out.append({"id": f"{S.lower()}_frame_{f['id'].replace('scripture', 'bible')}_{look.lower()}", "name": f"{S} Frame {f['name']} ({look})",
+                        "file": f"{S}-Frame-{f['slug']}-{look}", "color": P["violet"], "category": None, "items": items})
     return out
 
 def main():
@@ -124,6 +152,13 @@ def main():
         print("template", write("template", t).name)
     for o in OVERLAYS:
         print("overlay ", write("overlay", o).name)
+    OUT_FRAMES.mkdir(parents=True, exist_ok=True)
+    for old in OUT_FRAMES.glob("*.fs*"):
+        old.unlink()
+    frames = frame_overlays()
+    for o in frames:
+        write("overlay", o, OUT_FRAMES)
+    print(f"frame overlays: {len(frames)}")
 
 if __name__ == "__main__":
     main()

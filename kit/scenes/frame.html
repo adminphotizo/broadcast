@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Camera frame</title>
+<link rel="stylesheet" href="/site/assets/studio/studio.css">
+<style>html,body{margin:0;background:transparent;width:1920px;height:1080px;overflow:hidden}
+body.cams{background:linear-gradient(135deg,#6b5a7a,#2b2238 55%,#151020)}</style></head>
+<body><div id="stage" class="stage-root"></div>
+<script type="module">
+// Draws one camera frame with the Studio's own renderer, for the kit (PNG/WebM) and for checks.
+// ?frame=<id>&look=bold|flat&hide=1 (labels and panel text hidden) &cams=1 (sample camera behind)
+import { TEMPLATE_BY_ID } from "/site/assets/studio/core.js";
+import { frameSample, FRAME_BY_ID } from "/site/assets/studio/frames.js";
+import { renderGraphic, fitAll, tickAll } from "/site/assets/studio/render.js";
+// assets in render.js use site paths (/assets/...): map them for this static server
+const q = new URLSearchParams(location.search);
+const id = q.get("frame"), look = q.get("look") || "bold";
+if (q.get("cams") === "1") document.body.classList.add("cams");
+const t = TEMPLATE_BY_ID[`frame_${id}`];
+const item = { id: "x", template: t.id, slot: "frame", state: "on", takenAt: 0, targets: { obs: true }, data: { ...frameSample(FRAME_BY_ID[id]), look, _page: 0 } };
+const el = renderGraphic(item, { now: () => Date.now(), output: "obs", hideText: q.get("hide") === "1" });
+el.style.animation = "none";
+for (const img of el.querySelectorAll("img")) img.src = img.src.replace(/\/assets\//, "/site/assets/");
+document.getElementById("stage").append(el);
+fitAll(el); tickAll(el, { mode: "idle" }, Date.now());
+await Promise.all([...document.images].map((i) => i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; })));
+await document.fonts.ready;
+// For video: freeze CSS animations and step them by hand.
+window.DURATION = 4;
+window.renderAt = (sec) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = (sec * 1000) % 4000; } };
+window.renderAt(0);
+window.sceneReady = true;
+</script></body></html>

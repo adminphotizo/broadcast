@@ -24,7 +24,8 @@ const W = Number(args.w || 1920), H = Number(args.h || 1080), FPS = Number(args.
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".png": "image/png", ".woff2": "font/woff2", ".css": "text/css", ".jpg": "image/jpeg" };
 
 const server = http.createServer(async (req, res) => {
-  const p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+  let p = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+  if (p.startsWith("/assets/")) p = `/site${p}`; // Studio code refers to site assets as /assets/…
   try { res.writeHead(200, { "Content-Type": TYPES[extname(p)] || "application/octet-stream" }); res.end(await readFile(join(ROOT, p))); }
   catch { res.writeHead(404); res.end(); }
 });

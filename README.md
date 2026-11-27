@@ -30,6 +30,13 @@ E2E_URL=http://localhost:8787 npm test    # in a second terminal; plain `npm tes
 2. The custom domain `broadcast.photizofiregm.org` in `wrangler.jsonc` creates the DNS record on deploy:
    only with the owner's written approval. The zone photizofiregm.org must be on the same Cloudflare account.
 
+## Camera frames
+- `site/assets/studio/frames.js` is the single source of window geometry (17 frames, 1920×1080 px), used by the
+  screens, the editor's OBS position box, `camPlan()` (automatic placement, off by default) and the kit.
+- `tools/render_frames.sh` renders every frame in both looks into `kit/frames/` (PNG + 4 s WebM, labels hidden) with
+  the Studio's own renderer and writes `kit/frames/frames.json`. The build fails if the geometry has changed since,
+  so re-run it after changing `frames.js`.
+
 ## Broadcast Kit media
 - `kit/scenes/*.html`: deterministic animation scenes (`renderAt(t)`), CSS 3D logo, rays, sparks, ribbons, glints.
 - `tools/build-media.sh` renders everything into `kit/media/` with `tools/render.mjs` (Playwright + ffmpeg, VP9 with

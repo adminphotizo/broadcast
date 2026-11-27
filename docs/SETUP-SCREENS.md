@@ -42,3 +42,16 @@ projector computer and press **F11** for full screen instead.
 - Typing changes the graphic on air as you type.
 - **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
 - A screen keeps its last picture if the internet drops, and reconnects by itself.
+
+## Camera frames
+
+Frames (Templates › Camera frames) are branded panels with see-through windows. They go to **OBS**; your cameras sit
+behind them in OBS.
+
+1. Add a frame, choose **Bold** or **Flat**, and set the margin, gap and labels. Pick which camera goes in each window.
+2. The **OBS position** box under the preview lists X, Y, W and H for every window. In OBS, right-click a camera ›
+   **Transform › Edit Transform**: Positional alignment **Top Left**, the X/Y position, Bounding box type
+   **Scale to outer bounds**, the W/H as bounding box size, tick **Crop to bounding box**.
+3. Easier: import the OBS kit; it has a ready scene for every frame (**PFGM Frame • …**) with the cameras placed.
+4. **Automatic placement** (Control › Camera placement) will move the cameras for you once the link program is
+   running on the OBS computer. It is off until you switch it on.

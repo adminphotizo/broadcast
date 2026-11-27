@@ -21,6 +21,10 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
 - Kit media in `kit/media/` is rendered locally (`tools/build-media.sh`) and committed. Every file and zip stays under
   25 MiB (Cloudflare static asset limit). FreeShow template ids never contain "scripture". `verify_import.py` must pass.
 
+- Camera frame geometry lives only in `site/assets/studio/frames.js`. After changing it, run `tools/render_frames.sh`
+  and commit `kit/frames/` (the build checks they match). Frames never carry camera video; OBS does.
+  Automatic camera placement (`state.link.camAuto`) is off by default and must never touch OBS when off.
+
 ## Testing (before merging to `main`)
 - `python3 tools/build.py` must pass its assertions; check pages at desktop and 390 px with no horizontal scroll.
 - `npm test` (unit) and, with `npm run dev` running, `E2E_URL=http://localhost:8787 npm test` (end-to-end).
