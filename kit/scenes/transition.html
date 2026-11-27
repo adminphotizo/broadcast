@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Transition sting</title></head><body>
+<script type="module">
+import { stage, logo3D, ready, el, seg, easeInOut, easeOut, lerp, C, W, H } from "./lib.js";
+const S = stage();
+// Four skewed bands fully cover the screen from 0.9 s to 1.5 s (cut point 1.2 s).
+const colors = [C.violet, C.mag, C.gold2, C.navy];
+const bands = colors.map((c, i) => el("div", { position: "absolute", top: "-20%", height: "140%", width: `${W * 0.75}px`, left: "0",
+  background: i === 3 ? `linear-gradient(90deg, ${C.deep}, ${C.navy})` : `linear-gradient(90deg, ${c}, ${i === 2 ? C.gold : c})`, transform: "skewX(-18deg)",
+  boxShadow: "0 0 60px rgba(0,0,0,.45)" }, S));
+const L = logo3D(S, { depth: 22, layers: 14 });
+function renderAt(t) {
+  bands.forEach((b, i) => {
+    const inP = easeInOut(seg(t, 0.15 + i * 0.12, 0.9 - (3 - i) * 0.0));
+    const outP = easeInOut(seg(t, 1.5 + i * 0.1, 2.35));
+    // in: from right off-screen to covering; out: continue to the left off-screen
+    const x = lerp(W + 600, -500 + i * (W * 0.25), inP) + lerp(0, -(W + 1400), outP);
+    b.style.transform = `translateX(${x}px) skewX(-18deg)`;
+  });
+  const lp = seg(t, 0.75, 1.25), lo = seg(t, 1.35, 1.75);
+  L.set({ ry: lerp(-200, 0, easeOut(lp)), s: lerp(0.4, 0.8, easeOut(lp)) * lerp(1, 1.3, lo), o: easeOut(lp) * (1 - lo) });
+  L.sheen(seg(t, 1.0, 1.5));
+}
+ready(renderAt, 2.5);
+</script></body></html>

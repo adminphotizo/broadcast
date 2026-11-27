@@ -1,0 +1,26 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Corner logo 3D</title></head><body>
+<script type="module">
+import { stage, logo3D, sparks, glint, ready, el, seg, easeInOut, lerp, C, W, H, FLAME_TIP, TAU } from "./lib.js";
+// 800×500, 12 s seamless loop: sway, halo pulse, drifting sparks, sheen, glint, one full spin per loop.
+const P = 12;
+const S = stage();
+S.style.perspective = "1200px";
+const halo = el("div", { position: "absolute", left: "50%", top: "50%", width: "640px", height: "380px", marginLeft: "-320px", marginTop: "-190px", borderRadius: "50%",
+  background: `radial-gradient(closest-side, rgba(139,108,255,.55), rgba(255,111,192,.18) 60%, transparent)` }, S);
+const sp = sparks(S, { n: 36, seed: 12 });
+const L = logo3D(S, { depth: 22, layers: 16 });
+const G = glint(S, 90);
+const K = 0.82; // logo scale
+function renderAt(t) {
+  const u = (t % P) / P;
+  const spin = easeInOut(seg(u, 0.45, 0.62)) * 360;           // one full turn per loop (360° ≡ 0°)
+  L.set({ ry: Math.sin(TAU * u * 2) * 14 + spin, rx: Math.sin(TAU * u) * 6, s: K });
+  halo.style.transform = `scale(${1 + 0.08 * Math.sin(TAU * u * 3)})`;
+  halo.style.opacity = String(0.75 + 0.25 * Math.sin(TAU * u * 3));
+  sp.drift(t, P, W, H);
+  L.sheen(seg(u, 0.12, 0.3));
+  const g = seg(u, 0.75, 0.86);
+  G.set({ x: W / 2 + (FLAME_TIP.x - 0.5) * 744 * K, y: H / 2 + (FLAME_TIP.y - 0.5) * 414 * K, s: Math.sin(Math.PI * g) * 0.9, o: g > 0 && g < 1 ? 1 : 0, rot: g * 90 });
+}
+ready(renderAt, P);
+</script></body></html>

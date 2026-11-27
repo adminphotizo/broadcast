@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Still background</title></head><body>
+<script type="module">
+import { stage, rays, logo3D, ready, el, C, W, H, LOGO, params } from "./lib.js";
+// Still backgrounds (rendered at 1080p and 4K). Text areas are left empty: FreeShow/OBS put the words on top.
+const kind = params.get("kind") || "welcome";
+const S = stage({ background: C.deep });
+el("div", { position: "absolute", inset: "0", background: "radial-gradient(70% 70% at 60% 35%, #4a1f8e, #1d0f3d 60%, #0f0824)" }, S);
+const R = rays(S, { count: 16, size: 3000 });
+R.set({ rot: 6, o: kind === "lyrics" ? 0.25 : 0.45 });
+// brand ribbon along the bottom
+const ns = "http://www.w3.org/2000/svg";
+const svg = document.createElementNS(ns, "svg");
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+Object.assign(svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+svg.innerHTML = `<defs><linearGradient id="rb" x1="0" x2="1"><stop offset="0" stop-color="${C.mag}" stop-opacity="0"/><stop offset=".25" stop-color="${C.mag}"/><stop offset=".6" stop-color="${C.gold2}"/><stop offset="1" stop-color="${C.violet}" stop-opacity="0"/></linearGradient></defs>
+  <path d="M0 ${H - 60} C ${W * 0.3} ${H - 110}, ${W * 0.6} ${H - 20}, ${W} ${H - 80}" stroke="url(#rb)" stroke-width="14" fill="none" style="filter:drop-shadow(0 0 16px ${C.mag})"/>
+  <path d="M0 ${H - 36} C ${W * 0.35} ${H - 70}, ${W * 0.65} ${H - 10}, ${W} ${H - 50}" stroke="url(#rb)" stroke-width="6" fill="none" opacity=".7"/>`;
+S.append(svg);
+const img = (src, style) => { const i = el("img", style, S); i.src = src; return i; };
+const glass = (x, y, w, h, extra = {}) => el("div", { position: "absolute", left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, borderRadius: "28px",
+  background: "linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03))", border: "1px solid rgba(255,255,255,.16)", boxShadow: "0 30px 80px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.2)", ...extra }, S);
+
+if (kind === "welcome") {
+  const L = logo3D(S, { depth: 30, layers: 20 });
+  L.set({ ry: -16, rx: 6, s: 1.45, y: -40 });
+} else if (kind === "lyrics") {
+  el("div", { position: "absolute", inset: "0", background: "radial-gradient(60% 50% at 50% 50%, rgba(7,4,15,.55), transparent)" }, S);
+  img(LOGO, { position: "absolute", right: "60px", top: "50px", width: "200px", opacity: ".7" });
+} else if (kind === "scripture") {
+  el("div", { position: "absolute", left: "110px", top: "100px", right: "110px", bottom: "130px", border: `3px solid ${C.gold}`, borderRadius: "34px", boxShadow: `0 0 30px rgba(255,200,87,.35)` }, S);
+  glass(190, 300, 1540, 560);
+  el("div", { position: "absolute", left: "660px", top: "170px", width: "600px", height: "86px", borderRadius: "999px", background: `linear-gradient(90deg, ${C.gold}, ${C.gold2})`, boxShadow: "0 10px 30px rgba(0,0,0,.35)" }, S);
+  img(LOGO, { position: "absolute", right: "150px", bottom: "150px", width: "180px", opacity: ".75" });
+} else if (kind === "announcement") {
+  el("div", { position: "absolute", left: "0", top: "0", bottom: "0", width: "720px", background: "linear-gradient(160deg, #4b2391, #1d0f3d)", borderRight: `6px solid ${C.gold}` }, S);
+  img(LOGO, { position: "absolute", left: "110px", top: "50%", width: "500px", transform: "translateY(-50%)", filter: "drop-shadow(0 0 16px rgba(201,184,255,.6))" });
+  glass(820, 180, 980, 700);
+} else if (kind === "sermon") {
+  img(LOGO, { position: "absolute", left: "50%", top: "110px", width: "380px", transform: "translateX(-50%)", filter: "drop-shadow(0 0 14px rgba(201,184,255,.6))" });
+  el("div", { position: "absolute", left: "560px", top: "370px", width: "800px", height: "3px", background: `linear-gradient(90deg, transparent, ${C.gold}, transparent)` }, S);
+  glass(260, 440, 1400, 420);
+}
+ready(() => {}, 0);
+</script></body></html>

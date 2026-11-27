@@ -12,6 +12,8 @@ import { OUTPUTS } from "../site/assets/studio/core.js";
 
 const BASE = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
 const PUBLIC_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+// The Kit page also plays its preview videos.
+const KIT_CSP = PUBLIC_CSP.replace("font-src 'self'", "font-src 'self'; media-src 'self'");
 const CONTROL_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // Screens may be framed only by our own control page (its live previews).
 const DISPLAY_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
@@ -188,7 +190,9 @@ export default {
       return withHeaders(new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } }), {});
     }
     if (path === "/" || path === "/index.html") return asset(env, request, "/index.html", PUBLIC_CSP);
-    if (path === "/kit" || path === "/kit/") return asset(env, request, "/kit.html", PUBLIC_CSP);
+    if (path === "/kit" || path === "/kit/") return asset(env, request, "/kit.html", KIT_CSP);
+    // Kit files: media, FreeShow files and the download zips
+    if (/^\/kit\/(media|freeshow|downloads)\//.test(path)) return asset(env, request, path, KIT_CSP, "public, max-age=3600");
     if (path.startsWith("/assets/")) {
       // Fonts and version-stamped files (?v=) never change at the same address; everything else is re-checked hourly.
       const long = path.includes("/fonts/") || url.searchParams.has("v") ? "public, max-age=31536000, immutable"

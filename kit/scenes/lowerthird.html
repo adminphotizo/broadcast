@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Lower third 3D</title></head><body>
+<script type="module">
+import { stage, ready, el, seg, lerp, C, W, H, MARK, TAU } from "./lib.js";
+// 8 s seamless loop, no text baked in. Text boxes: name x420 y828 880×84; title x420 y922 780×60.
+const P = 8;
+const S = stage();
+S.style.perspective = "1800px";
+const tilt = el("div", { position: "absolute", left: "0", top: "0", width: `${W}px`, height: `${H}px`, transformStyle: "preserve-3d", transformOrigin: "300px 900px", transform: "rotateY(12deg)" }, S);
+const plate = (x, y, w, h, bg, top, bottom) => {
+  const p = el("div", { position: "absolute", left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, background: bg, borderRadius: "10px",
+    boxShadow: "0 18px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18)", overflow: "hidden", borderTop: top || "none", borderBottom: bottom || "none" }, tilt);
+  const sheen = el("div", { position: "absolute", inset: "0", background: "linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%)", backgroundSize: "300% 100%" }, p);
+  // side thickness (extrusion) under each plate
+  el("div", { position: "absolute", left: `${x + 6}px`, top: `${y + h}px`, width: `${w - 12}px`, height: "10px", background: "linear-gradient(180deg, rgba(20,8,45,.9), rgba(20,8,45,0))", transform: "rotateX(-70deg)", transformOrigin: "top" }, tilt);
+  return sheen;
+};
+const s1 = plate(400, 820, 920, 100, `linear-gradient(100deg, ${C.navy}, #4b2391 55%, ${C.navy})`, `5px solid ${C.gold}`);
+const s2 = plate(400, 918, 800, 72, `linear-gradient(100deg, #c2337f, #7a1f63)`, null, `4px solid ${C.red}`);
+// logo badge: glowing disc with the flame mark
+const badge = el("div", { position: "absolute", left: "250px", top: "820px", width: "150px", height: "150px", borderRadius: "50%",
+  background: `radial-gradient(circle at 40% 35%, #5a2fb0, ${C.navy} 70%)`, border: `4px solid ${C.gold}`, boxShadow: `0 0 30px rgba(255,111,192,.5)` }, tilt);
+const mk = el("img", { position: "absolute", left: "50%", top: "50%", height: "110px", transform: "translate(-50%,-50%)", filter: "drop-shadow(0 0 8px rgba(201,184,255,.8))" }, badge);
+mk.src = MARK;
+function renderAt(t) {
+  const u = (t % P) / P;
+  const sw = seg(u, 0.1, 0.45);
+  s1.style.backgroundPosition = `${lerp(100, 0, sw)}% 0`;
+  s2.style.backgroundPosition = `${lerp(100, 0, seg(u, 0.16, 0.5))}% 0`;
+  badge.style.boxShadow = `0 0 ${30 + 16 * Math.sin(TAU * u * 2)}px rgba(255,111,192,${0.45 + 0.2 * Math.sin(TAU * u * 2)})`;
+  mk.style.transform = `translate(-50%,-50%) rotateY(${Math.sin(TAU * u) * 25}deg)`;
+}
+ready(renderAt, P);
+</script></body></html>

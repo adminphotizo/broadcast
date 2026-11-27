@@ -4,7 +4,7 @@
 Usage:  python3 tools/build.py
 Everything organisation-specific comes from brand.json, so nothing is typed twice.
 """
-import hashlib, html, json, math, random, shutil, struct
+import hashlib, html, json, math, random, shutil, struct, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -212,6 +212,12 @@ def main():
             f'<div class="dl-info"><b>{e(title)}</b><span>{e(use)}</span><span class="mono">PNG · {w}×{h} · {size/1024/1024:.1f} MB</span></div>'
             f'<a class="btn btn-small" href="/assets/brand/{fname}" download>Download</a></li>'.replace(" 0.0 MB", " <0.1 MB"))
 
+    # Broadcast Kit: FreeShow files (+ import check), OBS kit, zips and the /kit page sections
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_kit_site
+    kit_parts = build_kit_site.build(DIST)
+    kit_css_v = ver((DIST / "assets/kit-templates.css").read_bytes())
+
     cats = "\n".join(f'<li class="cat"><div class="cat-head"><span class="cat-num mono">{n:02d}</span>'
                      f'<span class="cat-name">{e(name)}</span></div><p>{e(desc)}</p></li>' for n, name, desc in CATS)
     web = B.get("website", "")
@@ -226,6 +232,7 @@ def main():
         "WEBSITE": e(web), "WEBSITE_LABEL": e(web.replace("https://", "").rstrip("/")),
         "KIT_HREF": kit_href, "KIT_ATTRS": kit_attrs, "KIT_NEWTAB": kit_newtab, "KIT_CTA": kit_cta,
         "GLOBE_SVG": g_svg, "CATEGORIES": cats, "FRAMES": frames(),
+        **kit_parts,
         "BAR_HOME": bar("home"), "BAR_CONTROL": bar("control"), "BAR_KIT": bar("kit"), "DOWNLOADS": "\n".join(downloads),
     }
     for name in ("index", "control", "kit", "display"):
@@ -234,6 +241,7 @@ def main():
             page = page.replace("{{" + k + "}}", v)
         page = page.replace('href="/assets/style.css"', f'href="/assets/style.css?v={css_v}"')
         page = page.replace('src="/assets/control.js"', f'src="/assets/control.js?v={js_v}"')
+        page = page.replace('href="/assets/kit-templates.css"', f'href="/assets/kit-templates.css?v={kit_css_v}"')
         assert "{{" not in page, f"unfilled placeholder in {name}"
         assert name == "display" or f"style.css?v={css_v}" in page, f"stylesheet not versioned in {name}"
         assert 'style="' not in page, "inline style would break the strict CSP"

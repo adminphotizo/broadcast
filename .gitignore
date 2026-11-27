@@ -2,3 +2,5 @@ dist/
 node_modules/
 .dev.vars
 .wrangler/
+dist-kit/
+__pycache__/

@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Motion background</title></head><body>
+<script type="module">
+import { stage, rays, ready, el, rng, C, W, H, TAU, params } from "./lib.js";
+// 20 s seamless loops: rays turn exactly one ray-spacing per loop; bokeh wrap whole numbers of times; ribbon waves are periodic.
+const P = 20, dark = params.get("dark") === "1";
+const S = stage({ background: dark ? "#07040f" : C.deep });
+el("div", { position: "absolute", inset: "0", background: dark
+  ? "radial-gradient(70% 60% at 50% 40%, #1d0f3d, #07040f 75%)"
+  : "radial-gradient(70% 70% at 60% 35%, #4a1f8e, #1d0f3d 60%, #0f0824)" }, S);
+const COUNT = 14;
+const R = rays(S, { count: COUNT, size: 3000, color: dark ? "170,140,255" : "255,200,150" });
+const r = rng(20);
+const bokeh = Array.from({ length: 34 }, () => {
+  const size = 30 + r() * 110, col = [C.mag, C.gold2, C.violet, C.lav][Math.floor(r() * 4)];
+  const d = el("div", { position: "absolute", left: "0", top: "0", width: `${size}px`, height: `${size}px`, borderRadius: "50%",
+    background: `radial-gradient(circle, ${col}66, ${col}00 70%)` }, S);
+  return { d, size, x: r() * W, ph: r(), k: 1 + Math.floor(r() * 2), wob: 20 + r() * 50 };
+});
+const ns = "http://www.w3.org/2000/svg";
+const svg = document.createElementNS(ns, "svg");
+svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+Object.assign(svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+S.append(svg);
+const waves = [[C.mag, 0.62, 70, 1], [C.gold2, 0.7, 55, 2], [C.violet, 0.78, 80, 1]].map(([col, y, amp, k]) => {
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("fill", "none"); p.setAttribute("stroke", col); p.setAttribute("stroke-width", "6"); p.setAttribute("stroke-linecap", "round");
+  p.style.opacity = dark ? "0.35" : "0.6"; p.style.filter = `drop-shadow(0 0 14px ${col})`;
+  svg.append(p);
+  return { p, y: y * H, amp, k };
+});
+function renderAt(t) {
+  const u = (t % P) / P;
+  R.set({ rot: u * (360 / COUNT), o: dark ? 0.35 : 0.55 });
+  for (const b of bokeh) {
+    const f = (u * b.k + b.ph) % 1;
+    const y = H + b.size - f * (H + b.size * 2);
+    b.d.style.transform = `translate(${b.x + Math.sin(TAU * (u * b.k + b.ph)) * b.wob}px, ${y}px)`;
+    b.d.style.opacity = String(Math.sin(Math.PI * f) * (dark ? 0.5 : 0.8));
+  }
+  for (const w of waves) {
+    let d = "";
+    for (let x = -40; x <= W + 40; x += 40) {
+      const yy = w.y + Math.sin(TAU * (x / W) * 1.5 + TAU * u * w.k) * w.amp + Math.sin(TAU * (x / W) * 3 - TAU * u * w.k) * w.amp * 0.3;
+      d += `${x === -40 ? "M" : "L"}${x} ${yy.toFixed(1)}`;
+    }
+    w.p.setAttribute("d", d);
+  }
+}
+ready(renderAt, P);
+</script></body></html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Service countdown</title>
+<!--
+  OBS browser source (local file), 1920 × 1080, transparent.
+  SERVICE TIMES: edit the list below. day: 0 = Sunday … 6 = Saturday. time: 24-hour clock (computer's local time).
+  To count down to one time today instead, add ?t=HH:MM to the end of the file address, e.g. countdown.html?t=18:30
+-->
+<script>
+const SERVICE_TIMES = [
+  { day: 0, time: "11:00" },   // Sunday service
+];
+const STARTING_MESSAGE = "We're starting now — welcome!";
+const STARTING_MINUTES = 15;   // show the message this long after the start
+</script>
+<style>
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent;font-family:"Arial Black",Arial,sans-serif;color:#fff}
+  .wrap{position:absolute;left:0;right:0;bottom:150px;display:flex;flex-direction:column;align-items:center;gap:26px}
+  .head{font-size:58px;letter-spacing:.02em;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+  .tiles{display:flex;gap:26px}
+  .tile{display:flex;flex-direction:column;align-items:center;min-width:190px;padding:22px 18px;border-radius:24px;background:rgba(29,15,61,.88);border:3px solid rgba(139,108,255,.65);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+  .tile b{font:bold 104px/1 Consolas,"Courier New",monospace}
+  .tile span{margin-top:10px;font:bold 22px Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#ffc857}
+  .msg{font-size:72px;text-shadow:0 4px 18px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="head" id="head">Service starts in</div><div class="tiles" id="tiles"></div></div>
+<script>
+const override = new URLSearchParams(location.search).get("t");
+function nextStart(now) {
+  const at = (d, hhmm) => { const [h, m] = hhmm.split(":").map(Number); const x = new Date(d); x.setHours(h, m, 0, 0); return x; };
+  if (override && /^\d{1,2}:\d{2}$/.test(override)) return at(now, override);
+  let best = null;
+  for (let add = -1; add <= 7; add++) {
+    const day = new Date(now); day.setDate(now.getDate() + add);
+    for (const s of SERVICE_TIMES) if (s.day === day.getDay()) {
+      const t = at(day, s.time);
+      if (now - t < STARTING_MINUTES * 60000 && (!best || t < best)) best = t;
+    }
+  }
+  return best;
+}
+function tick() {
+  const now = new Date(), start = nextStart(now);
+  const tiles = document.getElementById("tiles"), head = document.getElementById("head");
+  if (!start) { head.textContent = ""; tiles.innerHTML = ""; return; }
+  const left = start - now;
+  if (left <= 0) { head.textContent = ""; tiles.innerHTML = '<div class="msg"></div>'; tiles.firstChild.textContent = STARTING_MESSAGE; return; }
+  head.textContent = "Service starts in";
+  let s = Math.floor(left / 1000);
+  const parts = [["days", Math.floor(s / 86400)], ["hours", Math.floor(s / 3600) % 24], ["mins", Math.floor(s / 60) % 60], ["secs", s % 60]];
+  const shown = parts[0][1] ? parts : parts.slice(1);
+  tiles.innerHTML = shown.map(([l, v]) => `<div class="tile"><b>${String(v).padStart(2, "0")}</b><span>${l}</span></div>`).join("");
+}
+tick(); setInterval(tick, 250);
+</script>
+</body>
+</html>

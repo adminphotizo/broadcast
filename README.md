@@ -30,6 +30,15 @@ E2E_URL=http://localhost:8787 npm test    # in a second terminal; plain `npm tes
 2. The custom domain `broadcast.photizofiregm.org` in `wrangler.jsonc` creates the DNS record on deploy:
    only with the owner's written approval. The zone photizofiregm.org must be on the same Cloudflare account.
 
+## Broadcast Kit media
+- `kit/scenes/*.html`: deterministic animation scenes (`renderAt(t)`), CSS 3D logo, rays, sparks, ribbons, glints.
+- `tools/build-media.sh` renders everything into `kit/media/` with `tools/render.mjs` (Playwright + ffmpeg, VP9 with
+  alpha). Needs Chromium and ffmpeg, so it runs on a computer, not on Cloudflare; the rendered files are committed.
+  Re-render one item: `tools/build-media.sh intro` (names: intro, transition, corner, lower, bg, bgdark, still-*, pngs).
+- `tools/build_freeshow.py` (FreeShow 1.6.7 format) + `tools/verify_import.py` (replays FreeShow's import),
+  `tools/build_obs.py` (OBS collections for Windows and Mac), `tools/build_kit_site.py` (zips and the /kit page).
+  These run inside `npm run build`; every zip must stay under Cloudflare's 25 MiB file limit (the build checks).
+
 ## Broadcast Kit
 `/kit` serves the logo downloads from `brand/processed/` (listed in `DOWNLOADS` in `tools/build.py`). When the full kit
 site is published, set `"kitUrl"` in `brand.json` and the tab opens it in a new tab instead.

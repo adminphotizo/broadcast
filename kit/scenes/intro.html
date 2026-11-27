@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Intro sting</title></head><body>
+<script type="module">
+import { stage, logo3D, rays, sparks, glint, ribbons, ready, el, seg, easeOut, easeIn, easeInOut, backOut, lerp, C, W, H, FLAME_TIP, TAU } from "./lib.js";
+const S = stage();
+// backdrop: deep violet glow that fades in and out
+const back = el("div", { position: "absolute", inset: "0", background: `radial-gradient(60% 70% at 50% 50%, rgba(80,40,160,.92), rgba(29,15,61,.88) 55%, rgba(15,8,36,.8) 100%)` }, S);
+const R = rays(S, { count: 18 });
+const ring = el("div", { position: "absolute", left: "50%", top: "50%", width: "600px", height: "600px", marginLeft: "-300px", marginTop: "-300px", borderRadius: "50%",
+  border: `10px solid ${C.gold}`, boxShadow: `0 0 40px ${C.gold2}, inset 0 0 40px ${C.mag}` }, S);
+const rib = ribbons(S, [
+  { d: `M -100 ${H * 0.78} C ${W * 0.25} ${H * 0.62}, ${W * 0.55} ${H * 0.95}, ${W + 100} ${H * 0.7}`, color: C.mag, w: 14 },
+  { d: `M -100 ${H * 0.84} C ${W * 0.3} ${H * 0.72}, ${W * 0.6} ${H * 1.0}, ${W + 100} ${H * 0.78}`, color: C.gold2, w: 10 },
+  { d: `M ${W + 100} ${H * 0.2} C ${W * 0.7} ${H * 0.36}, ${W * 0.35} ${H * 0.05}, -100 ${H * 0.28}`, color: C.violet, w: 12 },
+]);
+const sp = sparks(S, { n: 140, seed: 1038 });
+const L = logo3D(S, { depth: 30, layers: 20 });
+const G = glint(S, 150);
+
+function renderAt(t) {
+  const exit = seg(t, 5.8, 6.9);
+  back.style.opacity = String(easeOut(seg(t, 0, 0.6)) * (1 - easeIn(seg(t, 6.0, 6.95))));
+  // light burst
+  const burst = seg(t, 0.4, 1.4);
+  R.set({ rot: t * 8, s: lerp(0.3, 1.15, easeOut(burst)), o: easeOut(seg(t, 0.4, 0.9)) * (1 - 0.45 * seg(t, 1.6, 3)) * (1 - seg(t, 5.6, 6.6)) });
+  // logo flies in from deep Z with 1½ turns and an overshoot, settles at 2.2 s
+  const fly = seg(t, 0.6, 2.2);
+  const z = lerp(-3200, 0, easeOut(fly));
+  const ry = lerp(540, 0, backOut(fly, 1.2));
+  const breathe = Math.sin(TAU * (t - 2.2) / 3.2) * 6 * seg(t, 2.2, 2.8);
+  const zOut = lerp(0, 1300, easeIn(exit));
+  L.set({ z: z + zOut, ry: ry + breathe, rx: Math.sin(t * 1.3) * 3 * seg(t, 2.2, 2.8), o: seg(t, 0.6, 0.9) * (1 - seg(t, 6.45, 6.85)), s: 1.3 });
+  L.sheen(seg(t, 3.0, 3.7)); if (t > 4.6) L.sheen(seg(t, 4.6, 5.3));
+  // shock ring at landing
+  const sr = seg(t, 2.15, 3.0);
+  ring.style.transform = `scale(${lerp(0.4, 2.6, easeOut(sr))})`;
+  ring.style.opacity = String(sr > 0 && sr < 1 ? (1 - sr) * 0.9 : 0);
+  // ribbons draw in, then out
+  for (let i = 0; i < rib.count; i++) rib.set(i, easeInOut(seg(t, 2.2 + i * 0.15, 3.3 + i * 0.15)), easeInOut(seg(t, 5.4 + i * 0.1, 6.4)));
+  // sparks
+  if (t < 2.1) sp.hide(); else sp.burst(t, 2.2, W / 2, H / 2);
+  // glint on the flame tip
+  const g = seg(t, 3.6, 4.4);
+  const gx = W / 2 - 744 * 1.3 / 2 + 744 * 1.3 * FLAME_TIP.x, gy = H / 2 - 414 * 1.3 / 2 + 414 * 1.3 * FLAME_TIP.y;
+  G.set({ x: gx, y: gy, s: Math.sin(Math.PI * g), o: g > 0 && g < 1 ? 1 : 0, rot: g * 90 });
+  if (t >= 6.95) { // last frame fully transparent
+    for (const n of S.querySelectorAll("*")) n.style && (n.style.visibility = "hidden");
+  } else for (const n of S.querySelectorAll("*")) n.style && (n.style.visibility = "");
+}
+ready(renderAt, 7);
+</script></body></html>

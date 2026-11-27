@@ -7,18 +7,75 @@
 <meta name="theme-color" content="#0f0824">
 <meta name="robots" content="noindex, nofollow">
 <title>{{WORDMARK_TITLE}} Broadcast Kit</title>
-<meta name="description" content="Logos and broadcast files for {{ORG_NAME}}: OBS, FreeShow, print and web.">
+<meta name="description" content="Overlays, motion backgrounds, FreeShow templates, an OBS scene collection and logos for {{ORG_NAME}}.">
 <link rel="icon" href="/assets/favicon.png" type="image/png">
 <link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/kit-templates.css">
 </head>
 <body>
 <div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="stars s3"></div></div>
 {{BAR_KIT}}
 <main>
-<section class="block kit-hero" aria-labelledby="kit-title">
-  <p class="eyebrow mono">BROADCAST KIT</p>
-  <h1 id="kit-title" class="kit-title">Files for every screen</h1>
-  <p class="lede">Transparent logos ready for OBS, FreeShow, slides, print and the web. Press <b>Download</b> to save each file as a PNG with a see-through background.</p>
+<section class="block kit-hero kit-hero-v" aria-labelledby="kit-title">
+  <div class="kh-copy">
+    <p class="eyebrow mono">BROADCAST KIT</p>
+    <h1 id="kit-title" class="kit-title">Files for every screen</h1>
+    <p class="lede">3D overlays, motion backgrounds, still backgrounds, FreeShow templates, an OBS scene collection and logos. Everything works offline.</p>
+    <div class="kh-btns">
+      <a class="btn" href="{{KIT_ZIP_FULL}}" download>Full offline kit <small class="mono">{{KIT_ZIP_FULL_SIZE}}</small></a>
+      <a class="btn btn-ghost" href="{{KIT_ZIP_OBS}}" download>OBS kit <small class="mono">{{KIT_ZIP_OBS_SIZE}}</small></a>
+      <a class="btn btn-ghost" href="{{KIT_ZIP_FS}}" download>FreeShow kit <small class="mono">{{KIT_ZIP_FS_SIZE}}</small></a>
+      <a class="btn btn-ghost" href="#setup">Setup guide</a>
+    </div>
+  </div>
+  <div class="kh-video"><video src="{{KIT_HERO_VIDEO}}" poster="{{KIT_HERO_POSTER}}" autoplay muted loop playsinline aria-label="Intro sting preview"></video></div>
+</section>
+
+<section class="block" id="overlays" aria-labelledby="ov-title">
+  <h2 id="ov-title">Overlays</h2>
+  <p class="lede">See-through videos for OBS and FreeShow. Switch the preview background to check them:</p>
+  <div class="bg-switch" role="radiogroup" aria-label="Preview background">
+    <input type="radio" name="pv" id="pv-check" checked><label for="pv-check">Checkerboard</label>
+    <input type="radio" name="pv" id="pv-lyrics"><label for="pv-lyrics">Lyrics background</label>
+    <input type="radio" name="pv" id="pv-black"><label for="pv-black">Black</label>
+  </div>
+  <ul class="dl-grid kv-grid">
+{{KIT_OVERLAYS}}
+  </ul>
+  <ul class="kv-pngs">{{KIT_PNGS}}</ul>
+</section>
+
+<section class="block" id="backgrounds" aria-labelledby="bg-title">
+  <h2 id="bg-title">Backgrounds</h2>
+  <p class="lede">Motion backgrounds loop seamlessly. Stills come in 1080p and 4K, with empty areas for your words.</p>
+  <ul class="dl-grid kv-grid">
+{{KIT_BACKGROUNDS}}
+{{KIT_STILLS}}
+  </ul>
+</section>
+
+<section class="block" id="freeshow" aria-labelledby="fs-title">
+  <h2 id="fs-title">FreeShow templates</h2>
+  <p class="lede">In FreeShow: <b>File › Import › More options › Template</b> (or <b>Overlay</b>), choose the files, and they appear under Templates or Overlays. Checked against FreeShow 1.6.7's own import code for Windows and Mac.</p>
+  <ul class="dl-grid kv-grid">
+{{KIT_TEMPLATES}}
+  </ul>
+  <h3 class="kv-h3">FreeShow overlays</h3>
+  <ul class="kv-pngs">{{KIT_FS_OVERLAYS}}</ul>
+</section>
+
+<section class="block" id="obs" aria-labelledby="obs-title">
+  <h2 id="obs-title">OBS kit</h2>
+  <p class="lede">A complete scene collection for Windows and Mac with a branded stinger (cut at 1.2 s), a service countdown and nested overlay scenes. <a class="inline-link" href="{{KIT_ZIP_OBS}}" download>Download the OBS kit ({{KIT_ZIP_OBS_SIZE}})</a>.</p>
+  <ol class="steps">
+    <li>Unzip and put the <b>{{SHORT}}</b> folder at <code>C:\{{SHORT}}</code> (Windows) or <code>/Users/Shared/{{SHORT}}</code> (Mac).</li>
+    <li>OBS › Settings › Video: canvas and output <b>1920 × 1080</b>.</li>
+    <li><b>Scene Collection › Import</b>, choose <code>{{SHORT}}-Scenes-Windows.json</code> or <code>{{SHORT}}-Scenes-Mac.json</code>, then switch to <b>{{SHORT}} Broadcast</b>.</li>
+    <li>Double-click <b>Camera 1</b> (and 2–4, Slides, Guest) to pick each device. Keep the names.</li>
+    <li>Paste the OBS link from <b>Control › Screen links</b> into <b>{{SHORT}} Studio Graphics</b> for live lyrics, Scripture and names.</li>
+    <li>Folder somewhere else? OBS shows <b>Missing Files</b>: click <b>Search Directory</b>, choose the folder, <b>Apply</b>.</li>
+  </ol>
+  <div class="table-wrap"><table class="kv-table"><thead><tr><th scope="col">Scene</th><th scope="col">What's in it</th></tr></thead><tbody>{{KIT_OBS_ROWS}}</tbody></table></div>
 </section>
 
 <section class="block" aria-labelledby="logos-title">
@@ -29,16 +86,28 @@
   </ul>
 </section>
 
+<section class="block" id="media" aria-labelledby="raw-title">
+  <h2 id="raw-title">All files</h2>
+  <div class="table-wrap"><table class="kv-table"><thead><tr><th scope="col">File</th><th scope="col">Size</th></tr></thead><tbody>{{KIT_MEDIA_ROWS}}</tbody></table></div>
+</section>
+
+<section class="block" id="setup" aria-labelledby="setup-title">
+  <h2 id="setup-title">Setup guide</h2>
+  <ol class="steps">
+    <li>Download the <a class="inline-link" href="{{KIT_ZIP_FULL}}" download>full offline kit</a> and the <a class="inline-link" href="{{KIT_ZIP_OBS}}" download>OBS kit</a>. Unzip both.</li>
+    <li><b>OBS:</b> follow the OBS kit steps above (or <code>OBS-README.txt</code> inside the zip).</li>
+    <li><b>FreeShow:</b> File › Import › More options › Template, select every <code>.fstemplate</code> in the <code>freeshow</code> folder. Repeat with Overlay for the <code>.fsoverlay</code> files.</li>
+    <li>In FreeShow, set a song's template to <b>{{SHORT}} Lyrics</b>, and in the Bible drawer choose <b>{{SHORT}} Scripture</b>.</li>
+    <li><b>Live graphics:</b> sign in at <a class="inline-link" href="/control">Control</a>, copy the screen links into OBS, FreeShow and the stage screen.</li>
+    <li>Do a short practice: show a lyric, a verse and a name, run the countdown and the stinger.</li>
+  </ol>
+</section>
+
 <section class="block" aria-labelledby="next-title">
-  <h2 id="next-title">Coming to the kit</h2>
-  <p class="lede">These are being made now and will appear here as they are finished.</p>
+  <h2 id="next-title">Still to come</h2>
   <ul class="next-list">
-    <li><span class="mono">PHASE 1</span><p><b>3D intro and transition stings</b> with see-through backgrounds</p></li>
-    <li><span class="mono">PHASE 1</span><p><b>Motion backgrounds</b>, corner logo and lower third</p></li>
-    <li><span class="mono">PHASE 1</span><p><b>Still backgrounds</b> for welcome, lyrics, Scripture, announcements and sermon (1080p and 4K)</p></li>
-    <li><span class="mono">PHASE 2</span><p><b>FreeShow templates and overlays</b>, import-tested</p></li>
-    <li><span class="mono">PHASE 2</span><p><b>OBS scene collection</b> for Windows and Mac, with stinger and countdown</p></li>
-    <li><span class="mono">PHASE 5</span><p><b>17 camera frames</b> as PNG, WebM and FreeShow overlays</p></li>
+    <li><span class="mono">PHASE 4</span><p><b>Link program</b> for the FreeShow computer: Scripture from FreeShow on the stream automatically</p></li>
+    <li><span class="mono">PHASE 5</span><p><b>17 camera frames</b> as PNG, WebM, OBS scenes and FreeShow overlays</p></li>
   </ul>
 </section>
 </main>
