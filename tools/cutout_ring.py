@@ -48,3 +48,9 @@ la = np.where(inner, a, 0)
 la = np.where(la > 0.12, la, 0)  # lettering only: drop the faint inner haze
 save(np.where(inner[..., None], 255, f), la, "logo-white-hd.png", box=True)
 save(np.where(inner[..., None], VIOLET, f), la, "logo-violet-hd.png", box=True)
+
+# Web copy for the home page: ring + reflection, 700 px wide (ring centre 50% / 43.68%, inner radius 41.3% of width)
+SITE = ROOT / "site/assets/ring-logo-violet.png"
+ring = Image.open(OUT / "ring-logo-violet.png").crop((337, 337, 1657, 1848))
+ring.resize((700, round(700 * ring.height / ring.width)), Image.LANCZOS).save(SITE, optimize=True)
+print(SITE.name, Image.open(SITE).size)
