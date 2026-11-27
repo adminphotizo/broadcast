@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f0824">
+<meta name="robots" content="noindex, nofollow">
+<title>{{WORDMARK_TITLE}} Broadcast Studio</title>
+<meta name="description" content="Live graphics for every screen at {{ORG_NAME}}: overlays, Scripture, lyrics, camera frames and timers for OBS, FreeShow and the stage.">
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/montserrat-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div><div class="stars s3"></div></div>
+
+<header class="bar">
+  <a class="brand" href="/" aria-label="{{ORG_NAME}} Broadcast Studio home">
+    <img src="/assets/mark-white.png" alt="" width="28" height="92">
+    <span class="brand-text"><b>{{WORDMARK}}</b><small>BROADCAST STUDIO</small></span>
+  </a>
+  <nav class="tabs" aria-label="Main">
+    <a href="/" aria-current="page">Home</a>
+    <a href="/control">Control</a>
+    <a href="{{KIT_HREF}}"{{KIT_ATTRS}}>Broadcast Kit</a>
+  </nav>
+</header>
+
+<main>
+<!-- ============ HERO ============ -->
+<section class="hero" aria-labelledby="hero-title">
+  <span class="hud c-tl" aria-hidden="true"></span><span class="hud c-tr" aria-hidden="true"></span>
+  <span class="hud c-bl" aria-hidden="true"></span><span class="hud c-br" aria-hidden="true"></span>
+  <p class="coords mono" aria-hidden="true">{{COORDS}}</p>
+
+  <div class="hero-copy">
+    <img class="logo" src="/assets/logo-white.png" alt="{{ORG_NAME}}" width="502" height="273">
+    <div class="rule" aria-hidden="true"><span></span></div>
+    <h1 id="hero-title" class="headline">
+      <span class="l1">{{HEAD1}}</span>
+      <span class="l2">{{HEAD2}}</span>
+    </h1>
+    <p class="ref mono">{{SCRIPTURE}}</p>
+    <p class="when">{{SERVICE_TIMES}} <i aria-hidden="true">•</i> {{LOCATION_SHORT}} &amp; Online</p>
+    <p class="purpose">The live-production studio behind every service: one control page drives the stream, the projector and the stage screen together.</p>
+  </div>
+
+  <div class="globe-wrap" aria-hidden="true">
+{{GLOBE_SVG}}
+  </div>
+
+  <p class="hud-foot mono" aria-hidden="true">{{ORG_UPPER}} &nbsp;//&nbsp; {{MOTTO_UPPER}}</p>
+</section>
+
+<!-- ============ THE TWO DOORS ============ -->
+<section class="doors" aria-label="Where to go">
+  <a class="door" href="/control">
+    <span class="door-kicker mono">01 · MEDIA TEAM</span>
+    <span class="door-title">Media team sign-in</span>
+    <span class="door-body">Open the control page to show lyrics, Scripture, names, timers and camera frames on air. Signed-in media team only.</span>
+    <span class="door-go">Open Control <b aria-hidden="true">→</b></span>
+  </a>
+  <a class="door door-alt" href="{{KIT_HREF}}"{{KIT_ATTRS}}>
+    <span class="door-kicker mono">02 · BROADCAST KIT</span>
+    <span class="door-title">FreeShow &amp; OBS{{KIT_NEWTAB}}</span>
+    <span class="door-body">3D overlays, motion backgrounds, FreeShow templates, an OBS scene collection, camera frames and step-by-step setup guides. Works offline.</span>
+    <span class="door-go">{{KIT_CTA}} <b aria-hidden="true">→</b></span>
+  </a>
+</section>
+
+<!-- ============ SYSTEM ============ -->
+<section class="block" id="system" aria-labelledby="system-title">
+  <p class="eyebrow mono">THE SYSTEM</p>
+  <h2 id="system-title">Four parts that work as one</h2>
+  <p class="lede">Everything is built from the {{WORDMARK_TITLE}} logo and one brand file, so the stream, the projector and the stage always match.</p>
+  <div class="parts">
+    <article class="part">
+      <span class="tag mono">A</span>
+      <h3>Broadcast Kit</h3>
+      <p class="where mono">GITHUB PAGES · OFFLINE ZIP</p>
+      <ul>
+        <li>7&nbsp;s 3D intro sting and 2.5&nbsp;s transition sting with see-through backgrounds</li>
+        <li>3D corner logo, lower third and 20&nbsp;s seamless motion backgrounds</li>
+        <li>FreeShow templates for lyrics, Scripture, sermon and welcome</li>
+        <li>OBS scene collection for Windows and Mac, with stinger and countdown</li>
+      </ul>
+    </article>
+    <article class="part">
+      <span class="tag mono">B</span>
+      <h3>Broadcast Studio</h3>
+      <p class="where mono">CLOUDFLARE WORKER · LIVE SYNC</p>
+      <ul>
+        <li>One control page, three screens: OBS, FreeShow and Stage</li>
+        <li>Show, Hide, Next and Prev reach the stream in under half a second</li>
+        <li>Screens keep the last picture through any network drop</li>
+        <li>Activity log and who is signed in, in UK time</li>
+      </ul>
+    </article>
+    <article class="part">
+      <span class="tag mono">C</span>
+      <h3>Link program</h3>
+      <p class="where mono">THE FREESHOW / OBS COMPUTER</p>
+      <ul>
+        <li>Scripture from FreeShow appears on the stream automatically</li>
+        <li>Moves cameras into the frame windows in OBS by itself</li>
+        <li>Fail-safe: if anything goes quiet, Scripture comes off within 10&nbsp;s</li>
+        <li>Windows, Mac and Linux</li>
+      </ul>
+    </article>
+    <article class="part">
+      <span class="tag mono">D</span>
+      <h3>This home page</h3>
+      <p class="where mono">{{STUDIO_DOMAIN_UPPER}}</p>
+      <ul>
+        <li>Public front door with no data and no scripts</li>
+        <li>Control sits behind Cloudflare Access sign-in plus a team check</li>
+        <li>The Broadcast Kit opens in its own tab</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<!-- ============ SCREENS ============ -->
+<section class="block" id="screens" aria-labelledby="screens-title">
+  <p class="eyebrow mono">ON EVERY SCREEN</p>
+  <h2 id="screens-title">One take, three outputs</h2>
+  <p class="lede">Each graphic picks its screens. The stream gets clean overlays on a transparent page, the projector gets full-screen slides, and the stage screen gets the speaker timer.</p>
+  <div class="screens">
+    <figure class="screen">
+      <div class="monitor m-obs">
+        <span class="live mono">● LIVE</span>
+        <img class="wm" src="/assets/mark-white.png" alt="" width="28" height="92">
+        <div class="lt">
+          <span class="lt-name">Pastor's name here</span>
+          <span class="lt-title">Senior Pastor · {{WORDMARK_TITLE}}</span>
+        </div>
+      </div>
+      <figcaption><b>OBS</b> · stream overlay, see-through</figcaption>
+    </figure>
+    <figure class="screen">
+      <div class="monitor m-fs">
+        <span class="fs-ref mono">{{SCRIPTURE}} · {{BIBLE}}</span>
+        <p class="fs-text">{{SCRIPTURE_TEXT}}</p>
+      </div>
+      <figcaption><b>FreeShow</b> · projector, full screen</figcaption>
+    </figure>
+    <figure class="screen">
+      <div class="monitor m-stage">
+        <span class="st-label mono">SERMON · FINISH BY 12:20</span>
+        <span class="st-time mono">24:59</span>
+        <span class="st-bar"><span></span></span>
+        <span class="st-next">Next: Response &amp; prayer</span>
+      </div>
+      <figcaption><b>Stage</b> · speaker timer</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ TEMPLATES ============ -->
+<section class="block" id="templates" aria-labelledby="templates-title">
+  <p class="eyebrow mono">TEMPLATE LIBRARY</p>
+  <h2 id="templates-title">Ready for every part of the service</h2>
+  <p class="lede">Every template has a number, so the operator can type <span class="kbd mono">Ctrl K</span> and a number to find it. Long text shrinks to fit and never runs off the screen.</p>
+  <ul class="cats">
+{{CATEGORIES}}
+  </ul>
+</section>
+
+<!-- ============ FRAMES ============ -->
+<section class="block" id="frames" aria-labelledby="frames-title">
+  <p class="eyebrow mono">CAMERA FRAMES</p>
+  <h2 id="frames-title">17 layouts, one source of truth</h2>
+  <p class="lede">A frame is a branded panel with see-through windows. OBS carries the cameras behind it, and the link program places each camera exactly in its window.</p>
+  <ul class="frames">
+{{FRAMES}}
+  </ul>
+</section>
+
+<!-- ============ SAFE ============ -->
+<section class="block" id="safe" aria-labelledby="safe-title">
+  <p class="eyebrow mono">SAFE ON AIR</p>
+  <h2 id="safe-title">Built so nothing goes wrong on a Sunday</h2>
+  <div class="safe">
+    <div><h3>Locked control</h3><p>Control needs a verified sign-in and a place on the media team. If either check cannot run, the page stays closed.</p></div>
+    <div><h3>Private screen links</h3><p>Each screen has its own secret link that can only watch, never change anything. Make a new link and the old one stops at once.</p></div>
+    <div><h3>Never a blank screen</h3><p>Screens keep the last picture through a Wi-Fi drop and reconnect by themselves.</p></div>
+    <div><h3>Care with people</h3><p>No children's photos by default. A child's name only goes on screen with a consent tick.</p></div>
+    <div><h3>Scripture we may show</h3><p>Public-domain Bible text ({{BIBLE}}) unless the church holds a licence.</p></div>
+    <div><h3>Calm and accessible</h3><p>Large touch targets, keyboard shortcuts, reduced motion and a Sober theme for solemn services.</p></div>
+  </div>
+</section>
+
+<!-- ============ ROADMAP ============ -->
+<section class="block" id="kit" aria-labelledby="road-title">
+  <p class="eyebrow mono">BUILD PLAN</p>
+  <h2 id="road-title">From logo to live service</h2>
+  <ol class="road">
+    <li class="now"><span class="mono">PHASE 0 · NOW</span><b>Brand</b><p>Logo cut-out and palette ready; awaiting sign-off with the motion style.</p></li>
+    <li><span class="mono">PHASE 1</span><b>Kit media</b><p>3D stings, loops and stills, checked for transparency and seamless loops.</p></li>
+    <li><span class="mono">PHASE 2</span><b>FreeShow &amp; OBS</b><p>Import-tested templates, scene collection and the Kit site.</p></li>
+    <li><span class="mono">PHASE 3</span><b>Studio</b><p>Control page, screen pages and live sync, locked behind sign-in.</p></li>
+    <li><span class="mono">PHASE 4</span><b>Link program</b><p>FreeShow Scripture and OBS switching from the church computer.</p></li>
+    <li><span class="mono">PHASE 5</span><b>Camera frames</b><p>All 17 frames, with cameras placed automatically.</p></li>
+    <li><span class="mono">PHASE 6</span><b>Rehearsal</b><p>A volunteer runs a practice service from the guide alone.</p></li>
+  </ol>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <img src="/assets/logo-white.png" alt="{{ORG_NAME}}" width="160" height="87">
+    <p>{{LOCATION}}</p>
+    <p class="mono">{{SERVICE_TIMES_UPPER}} · {{TIMEZONE}}</p>
+    <p><a href="{{WEBSITE}}" rel="noopener">{{WEBSITE_LABEL}}</a></p>
+  </div>
+  <div class="ribbon" aria-hidden="true"><span></span><span></span><span></span></div>
+</footer>
+</body>
+</html>

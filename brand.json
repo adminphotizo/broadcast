@@ -1,0 +1,23 @@
+{
+  "orgName": "Photizo Fire Global Ministries",
+  "short": "PFGM",
+  "wordmark": "PHOTIZO",
+  "subWordmark": "FIRE GLOBAL MINISTRIES",
+  "location": "Scarborough, United Kingdom",
+  "locationShort": "Scarborough, UK",
+  "coords": "LAT 54.28N  LON 0.40W",
+  "timezone": "Europe/London",
+  "serviceTimes": "Sundays 11:00",
+  "motto": "Reaching every nation",
+  "headline": ["THE NATIONS", "ARE TAKEN."],
+  "scripture": "ACTS 10:38",
+  "scriptureText": "How God anointed Jesus of Nazareth with the Holy Ghost and with power: who went about doing good, and healing all that were oppressed of the devil; for God was with him.",
+  "bible": "KJV",
+  "studioDomain": "broadcast.photizofiregm.org",
+  "website": "https://photizofiregm.org/",
+  "kitUrl": "",
+  "palette": {
+    "deep": "#0f0824", "navy": "#1d0f3d", "violet": "#8b6cff", "lavender": "#c9b8ff",
+    "magenta": "#ff6fc0", "gold": "#ffc857", "gold2": "#ff9f43", "red": "#ff4d6d"
+  }
+}

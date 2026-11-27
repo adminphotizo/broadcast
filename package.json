@@ -1,0 +1,10 @@
+{
+  "name": "photizo-broadcast",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python3 tools/build.py",
+    "dev": "python3 tools/build.py && node tools/serve.mjs",
+    "deploy": "python3 tools/build.py && npx wrangler deploy"
+  }
+}
