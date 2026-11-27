@@ -9,7 +9,9 @@
 <title>Control · {{WORDMARK_TITLE}} Broadcast Studio</title>
 <link rel="icon" href="/assets/favicon.png" type="image/png">
 <link rel="stylesheet" href="/assets/style.css">
+<link rel="stylesheet" href="/assets/studio/studio.css">
 <script type="module" src="/assets/control.js"></script>
+<script type="module" src="/assets/studio/desk.js"></script>
 </head>
 <body class="app">
 <div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div></div>
@@ -24,23 +26,76 @@
     <a class="btn btn-ghost" href="/cdn-cgi/access/logout">Sign out</a>
   </section>
 
-  <section class="app-grid">
-    <article class="app-card">
-      <p class="card-kicker mono">LIVE CONTROL</p>
-      <h2 class="card-title">Graphics desk</h2>
-      <p>The live desk for lyrics, Scripture, names, timers and camera frames is being built (phase 3 of the plan). Sign-in and the team list below are ready now, so the desk will open here for everyone on the list.</p>
-      <ul class="soon">
-        <li>Show and hide graphics on OBS, FreeShow and the stage screen</li>
-        <li>Rundown, speaker timer, Scripture from FreeShow</li>
-        <li>17 camera frames with automatic camera placement</li>
-      </ul>
-    </article>
-    <article class="app-card">
-      <p class="card-kicker mono">BROADCAST KIT</p>
-      <h2 class="card-title">Logos and files</h2>
-      <p>Transparent logos for OBS, FreeShow, print and the web, with the rest of the kit following.</p>
-      <a class="btn" href="/kit">Open the Broadcast Kit</a>
-    </article>
+  <section class="desk" aria-label="Graphics desk">
+    <div class="desk-bar">
+      <span class="pill" id="d-conn">Connecting…</span>
+      <span class="pill" id="d-onair">Nothing on air</span>
+      <span class="pill mono" id="d-clock" title="UK time">--:--</span>
+      <span class="desk-people" id="d-people"></span>
+      <span class="desk-bar-gap"></span>
+      <button class="btn btn-ghost btn-small" type="button" id="d-split" aria-pressed="false">Split editor</button>
+      <button class="btn btn-danger btn-small" type="button" id="d-clear-all">Clear all screens</button>
+    </div>
+
+    <div class="d-screens" id="d-screens" aria-label="Live screens"></div>
+
+    <div class="desk-grid">
+      <aside class="app-card d-lib-card" aria-labelledby="lib-title">
+        <h2 class="card-title" id="lib-title">Templates</h2>
+        <label class="field"><span>Search by name or number</span>
+          <input id="d-search" type="search" placeholder="e.g. lyrics or 201" autocomplete="off"></label>
+        <ul class="d-lib" id="d-lib"></ul>
+      </aside>
+
+      <div class="d-editors" id="d-editors">
+        <section class="app-card pane active" id="pane-0" aria-label="Editor A"><span class="pane-tag mono">EDITOR A</span><div class="pane-body"></div></section>
+        <section class="app-card pane" id="pane-1" aria-label="Editor B" hidden><span class="pane-tag mono">EDITOR B</span><div class="pane-body"></div></section>
+      </div>
+
+      <aside class="d-side">
+        <section class="app-card" aria-labelledby="rd-title">
+          <h2 class="card-title" id="rd-title">Rundown</h2>
+          <ul class="d-rundown" id="d-rundown"></ul>
+          <p class="pe-hint">Keys: 1–9 open · Space show · Esc hide · ← → pages</p>
+        </section>
+        <section class="app-card" aria-labelledby="tm-title">
+          <h2 class="card-title" id="tm-title">Speaker timer</h2>
+          <div class="tm-read" id="tm-read">--:--</div>
+          <p class="tm-state" id="tm-state">Not set</p>
+          <div class="tm-grid">
+            <label class="field"><span>Minutes</span><input id="tm-min" type="number" min="0" max="600" value="30"></label>
+            <label class="field"><span>or finish by</span><input id="tm-finish" type="time"></label>
+            <label class="field"><span>Label</span><input id="tm-label" type="text" maxlength="40" placeholder="Sermon"></label>
+            <label class="field"><span>Grace (min)</span><input id="tm-grace" type="number" min="0" max="30" value="2"></label>
+          </div>
+          <div class="tm-acts">
+            <button class="btn btn-small" type="button" id="tm-set">Set &amp; start</button>
+            <button class="btn btn-ghost btn-small" type="button" id="tm-start">Start</button>
+            <button class="btn btn-ghost btn-small" type="button" id="tm-pause">Pause</button>
+            <button class="btn btn-ghost btn-small" type="button" id="tm-minus">−1 min</button>
+            <button class="btn btn-ghost btn-small" type="button" id="tm-plus">+1 min</button>
+            <button class="btn btn-danger btn-small" type="button" id="tm-reset">Clear</button>
+          </div>
+          <p class="pe-hint">The Stage screen shows this timer by itself.</p>
+        </section>
+      </aside>
+    </div>
+
+    <div class="desk-lower">
+      <section class="app-card" aria-labelledby="links-title">
+        <p class="card-kicker mono">SCREEN LINKS</p>
+        <h2 class="card-title" id="links-title">Connect OBS, FreeShow and the stage screen</h2>
+        <p>Copy a link and paste it into a 1920×1080 browser source (OBS), a web item (FreeShow) or the stage screen's browser. Keep these links private.</p>
+        <ul class="d-links" id="d-links"></ul>
+      </section>
+      <section class="app-card" aria-labelledby="dlog-title">
+        <p class="card-kicker mono">ON AIR LOG</p>
+        <h2 class="card-title" id="dlog-title">Recent actions</h2>
+        <ol class="log" id="d-log"></ol>
+        <p class="pe-hint"><a href="/kit">Open the Broadcast Kit</a> for logos and files.</p>
+      </section>
+    </div>
+    <div class="d-toast" id="d-toast" role="status" aria-live="polite"></div>
   </section>
 
   <section class="app-card team" aria-labelledby="team-title">

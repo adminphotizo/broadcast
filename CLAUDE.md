@@ -8,6 +8,10 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
 - This repository is **public**: never write team email addresses into it. Built-in admins are stored as SHA-256
   fingerprints in `worker/team.js`; extra permanent admins go in the dashboard variable `OWNER_EMAILS`.
 - Team writes need same-origin `Origin`, JSON, and the admin role. Permanent admins and yourself can't be removed.
+- Screens (`/o/:output?k=`) are read-only: any write from a screen gets an error. Screen keys are 128-bit, rotatable.
+  The control WebSocket (`/control/ws`) needs sign-in, team membership and a same-origin `Origin`.
+- All on-air rules live in `site/assets/studio/core.js` (`applyOp`); the room and the desk both use it. Never
+  bypass it. Screen pages must stay transparent for OBS (no colour scheme on the real screen page).
 - `preview_urls: false` stays in `wrangler.jsonc`. Never commit secrets (keys, tokens, PINs, `.dev.vars`).
 - On-air location is town and country only (Scarborough, United Kingdom). No street address or postcode.
 - Public-domain Bible text (KJV) only unless a licence is held. No children's photos by default.

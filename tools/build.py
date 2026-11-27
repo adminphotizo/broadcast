@@ -228,16 +228,16 @@ def main():
         "GLOBE_SVG": g_svg, "CATEGORIES": cats, "FRAMES": frames(),
         "BAR_HOME": bar("home"), "BAR_CONTROL": bar("control"), "BAR_KIT": bar("kit"), "DOWNLOADS": "\n".join(downloads),
     }
-    for name in ("index", "control", "kit"):
+    for name in ("index", "control", "kit", "display"):
         page = (SITE / f"{name}.template.html").read_text()
         for k, v in rep.items():
             page = page.replace("{{" + k + "}}", v)
         page = page.replace('href="/assets/style.css"', f'href="/assets/style.css?v={css_v}"')
         page = page.replace('src="/assets/control.js"', f'src="/assets/control.js?v={js_v}"')
         assert "{{" not in page, f"unfilled placeholder in {name}"
-        assert f"style.css?v={css_v}" in page, f"stylesheet not versioned in {name}"
+        assert name == "display" or f"style.css?v={css_v}" in page, f"stylesheet not versioned in {name}"
         assert 'style="' not in page, "inline style would break the strict CSP"
-        assert "<script" not in page or name == "control", "only the control page may load a script"
+        assert "<script" not in page or name in ("control", "display"), "only the control and screen pages may load scripts"
         (DIST / f"{name}.html").write_text(page)
     assert "{{" not in css
     total = sum(p.stat().st_size for p in DIST.rglob("*") if p.is_file())

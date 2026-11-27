@@ -9,7 +9,11 @@ Styled after the "The Nations Are Taken" artwork: deep violet sky, HUD corners, 
 - `worker/`: Cloudflare Worker. `/` and `/kit` are public (no script, strict CSP). `/control` needs Google sign-in through
   Cloudflare Access **and** a place on the media team list (`worker/team.js`, a SQLite Durable Object). Without
   `ACCESS_TEAM` and `ACCESS_AUD` it answers 503 (never open). Setup: **[docs/SETUP-SIGN-IN.md](docs/SETUP-SIGN-IN.md)**.
-- `tests/`: sign-in token checks (unit) and end-to-end checks against `wrangler dev`.
+- `site/assets/studio/`: the live Studio. `core.js` (templates, validation, on-air rules; shared with the Worker),
+  `render.js` (graphics), `desk.js` (Control desk: split editor, Send to OBS/FreeShow/Stage/All, rundown, timer),
+  `display.js` (screen pages). `worker/room.js` is the live room (Durable Object + WebSockets).
+  Connecting screens: **[docs/SETUP-SCREENS.md](docs/SETUP-SCREENS.md)**.
+- `tests/`: sign-in checks and Studio rules (unit), and end-to-end checks against `wrangler dev`.
 - `brand/source/`: your original images (untouched). `brand/processed/`: logo cut-outs.
 
 ## Run it locally

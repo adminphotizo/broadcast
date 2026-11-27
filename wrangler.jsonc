@@ -13,8 +13,14 @@
   // Custom domain. Adding it creates the DNS record, so only deploy with the owner's written approval.
   "routes": [{ "pattern": "broadcast.photizofiregm.org", "custom_domain": true }],
   // Media team list (SQLite-backed Durable Object). No dashboard setup needed.
-  "durable_objects": { "bindings": [{ "name": "TEAM", "class_name": "TeamDirectory" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TeamDirectory"] }],
+  "durable_objects": { "bindings": [
+    { "name": "TEAM", "class_name": "TeamDirectory" },
+    { "name": "ROOM", "class_name": "OverlayRoom" }
+  ] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["TeamDirectory"] },
+    { "tag": "v2", "new_sqlite_classes": ["OverlayRoom"] }
+  ],
   // ACCESS_TEAM (e.g. photizo.cloudflareaccess.com) and ACCESS_AUD are set in the dashboard and kept by keep_vars.
   "workers_dev": true,
   "preview_urls": false,

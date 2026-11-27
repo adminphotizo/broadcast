@@ -7,10 +7,14 @@
 import { AuthError, tokenFrom, verifyAccessJwt } from "./auth.js";
 import { ROLES } from "./team-core.js";
 export { TeamDirectory } from "./team.js";
+export { OverlayRoom } from "./room.js";
+import { OUTPUTS } from "../site/assets/studio/core.js";
 
 const BASE = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
 const PUBLIC_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-const CONTROL_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const CONTROL_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+// Screens may be framed only by our own control page (its live previews).
+const DISPLAY_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 const LOGOUT = "/cdn-cgi/access/logout";
 
 function withHeaders(res, extra) {
@@ -46,6 +50,15 @@ async function notice(env, status, title, body, action = "") {
 }
 
 const team = (env) => env.TEAM.get(env.TEAM.idFromName("team"));
+const room = (env) => env.ROOM.get(env.ROOM.idFromName("live"));
+
+// Hands a checked WebSocket upgrade to the live room, saying who it is.
+function toRoom(env, request, role, who) {
+  const h = new Headers(request.headers);
+  h.set("X-Room-Role", role);
+  h.set("X-Room-Who", who);
+  return room(env).fetch(new Request(request.url, { headers: h }));
+}
 
 /** Returns { email, role } or a Response to send instead. */
 async function gate(request, env, { api = false } = {}) {
@@ -100,6 +113,18 @@ async function controlApi(request, env, user, path) {
     if (user.role !== "admin") return json({ entries: [] });
     return json({ entries: await dir.recent(50) });
   }
+  if (path === "/control/api/screens" && method === "GET") {
+    const keys = await room(env).screenKeys();
+    // Paths only: the desk adds its own address, so links are right behind any proxy (and in wrangler dev).
+    return json({ screens: OUTPUTS.map((o) => ({ output: o, path: `/o/${o}?k=${keys[o]}` })), canRotate: user.role === "admin" });
+  }
+  const rot = /^\/control\/api\/screens\/([a-z]+)\/rotate$/.exec(path);
+  if (rot && method === "POST") {
+    if (!OUTPUTS.includes(rot[1])) return json({ error: "Unknown screen." }, 404);
+    await room(env).rotateKey(rot[1], user.email);
+    return json({ ok: true });
+  }
+  if (path === "/control/api/activity" && method === "GET") return json({ entries: await room(env).activity() });
   if (path === "/control/api/team" && method === "POST") {
     if (!(request.headers.get("Content-Type") || "").startsWith("application/json")) return json({ error: "Send JSON." }, 415);
     let body;
@@ -129,14 +154,34 @@ export default {
 
     if (path === "/control" || path === "/control/" || path.startsWith("/control/") || path.startsWith("/api/admin/") || path === "/ws") {
       const api = path.startsWith("/control/api/") || path.startsWith("/api/admin/") || path === "/ws";
-      const user = await gate(request, env, { api });
+      const user = await gate(request, env, { api: api || path === "/control/ws" });
       if (user instanceof Response) return user;
       if (path.startsWith("/control/api/")) return controlApi(request, env, user, path);
+      if (path === "/control/ws") {
+        if (request.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket." }, 426);
+        if (!sameOrigin(request)) return json({ error: "Cross-site connection refused." }, 403);
+        return toRoom(env, request, "control", user.email);
+      }
       if (path === "/control" || path === "/control/") {
         if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "Method not allowed" }, 405);
         return asset(env, request, "/control.html", CONTROL_CSP);
       }
       return json({ error: "Not found" }, 404);
+    }
+
+    // Screens: /o/obs, /o/freeshow, /o/stage with the secret screen key (?k=). Read-only.
+    if (path === "/o/ws") {
+      const output = url.searchParams.get("output");
+      if (request.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket." }, 426);
+      if (!(await room(env).checkKey(output, url.searchParams.get("k")))) return json({ error: "Wrong screen link." }, 403);
+      return toRoom(env, request, "display", output);
+    }
+    const scr = /^\/o\/([a-z]+)\/?$/.exec(path);
+    if (scr) {
+      if (!(await room(env).checkKey(scr[1], url.searchParams.get("k")))) {
+        return notice(env, 403, "Wrong screen link", "This screen link is not valid. Copy the current link from Control › Screen links.");
+      }
+      return asset(env, request, "/display.html", DISPLAY_CSP);
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -146,7 +191,8 @@ export default {
     if (path === "/kit" || path === "/kit/") return asset(env, request, "/kit.html", PUBLIC_CSP);
     if (path.startsWith("/assets/")) {
       // Fonts and version-stamped files (?v=) never change at the same address; everything else is re-checked hourly.
-      const long = path.includes("/fonts/") || url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+      const long = path.includes("/fonts/") || url.searchParams.has("v") ? "public, max-age=31536000, immutable"
+        : path.startsWith("/assets/studio/") ? "no-cache" : "public, max-age=3600";
       return asset(env, request, path, PUBLIC_CSP, long);
     }
     return notice(env, 404, "Page not found", "That page doesn't exist.");

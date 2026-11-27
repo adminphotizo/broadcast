@@ -1,0 +1,44 @@
+# Connecting OBS, FreeShow and the stage screen
+
+Each screen has its own private link. Get them from **Control › Screen links › Copy link**.
+Keep the links private: anyone with a link can *see* that screen (they can never change anything).
+If a link leaks, an admin presses **New link**. The old link stops at once, so paste the new one in.
+
+## OBS (the livestream)
+
+1. In OBS, select the scene you stream from (for example **Live**), then under **Sources** click **+** › **Browser**.
+2. Name it `Photizo Graphics` and click **OK**.
+3. Paste the **OBS** link into **URL**. Set **Width** `1920` and **Height** `1080`.
+4. **Untick** "Shutdown source when not visible" and "Refresh browser when scene becomes active".
+5. Click **OK**. In the Sources list, drag `Photizo Graphics` to the **top**, so graphics sit above the cameras.
+6. To use it in other scenes: right-click it › **Copy**, go to the other scene › right-click in Sources › **Paste (Reference)**.
+
+The page is see-through: you only see graphics when something is shown on OBS.
+
+## FreeShow (the projector)
+
+1. In FreeShow, add a web page to the output: use a **Website** item (or a web overlay) and paste the **FreeShow** link.
+2. Make it fill the whole slide (1920 × 1080).
+3. Full-screen graphics (Scripture, announcements, countdowns) bring their own branded background.
+   Lower thirds sit over whatever FreeShow is showing.
+
+FreeShow's menus differ between versions. If you can't find a web item, open the link in a browser window on the
+projector computer and press **F11** for full screen instead.
+
+## Stage screen (for the preacher)
+
+1. On the computer or TV browser that drives the stage screen, open the **Stage** link.
+2. Press **F11** (Windows) or **Ctrl+Cmd+F** (Mac) for full screen.
+3. The speaker timer appears by itself whenever it is set in **Control › Speaker timer**.
+   It turns gold at 5 minutes, orange at 2 and 1, shows a grace period, then red for overtime.
+
+## Running the desk
+
+- **Templates** (left): click one to add it to the rundown and open it in the editor.
+- **Send to**: tap **OBS**, **FreeShow**, **Stage** or **All**. One tap moves a graphic between screens, even while it's on air.
+- **Split editor**: two editors side by side, so OBS can show one graphic while FreeShow shows another.
+  Click a side to make it active (gold outline); templates and rundown items open there.
+- **Show / Hide / Prev / Next**. Keys: **Space** show, **Esc** hide, **← →** pages, **1–9** open a rundown item.
+- Typing changes the graphic on air as you type.
+- **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
+- A screen keeps its last picture if the internet drops, and reconnects by itself.

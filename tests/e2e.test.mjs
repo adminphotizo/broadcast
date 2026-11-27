@@ -95,3 +95,56 @@ test("permanent admins and yourself can't be removed", { skip }, async () => {
   assert.equal((await del(a2, OWNER)).status, 400);
   assert.equal((await del(OWNER, a2)).status, 200);
 });
+
+// ---------------------------------------------------------------- live studio (screens + desk over WebSocket)
+const wsUrl = (p) => BASE.replace(/^http/, "ws") + p;
+function open(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url, { headers });
+    const msgs = [];
+    ws.onmessage = (e) => msgs.push(JSON.parse(e.data));
+    ws.onopen = () => resolve({ ws, msgs, next: (pred, ms = 3000) => waitFor(msgs, pred, ms) });
+    ws.onerror = () => reject(new Error("websocket failed"));
+  });
+}
+async function waitFor(msgs, pred, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { const i = msgs.findIndex(pred); if (i >= 0) return msgs.splice(0, i + 1)[i]; await new Promise((r) => setTimeout(r, 25)); }
+  throw new Error("timed out waiting for message");
+}
+
+test("screens need the right key; screens can't write; desk shows reach the right screen", { skip }, async () => {
+  const links = await (await as(OWNER, { path: "/control/api/screens" })).json();
+  const key = (o) => new URLSearchParams(links.screens.find((s) => s.output === o).path.split("?")[1]).get("k");
+  assert.equal((await fetch(`${BASE}/o/obs?k=wrong`)).status, 403);
+  const page = await fetch(`${BASE}/o/obs?k=${key("obs")}`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+  await assert.rejects(open(wsUrl("/o/ws?output=obs&k=wrong")), "a wrong screen key can't connect");
+
+  const obs = await open(wsUrl(`/o/ws?output=obs&k=${key("obs")}`));
+  const fs = await open(wsUrl(`/o/ws?output=freeshow&k=${key("freeshow")}`));
+  await obs.next((m) => m.t === "snapshot"); await fs.next((m) => m.t === "snapshot");
+  obs.ws.send(JSON.stringify({ t: "op", ref: 1, op: { t: "clear", output: "all" } }));
+  assert.match((await obs.next((m) => m.t === "error")).error, /can't change/);
+
+  // cross-site control connection is refused
+  await assert.rejects(open(wsUrl("/control/ws"), { Origin: "https://evil.example", "X-Dev-Email": OWNER }), "cross-site desk refused");
+  await assert.rejects(open(wsUrl("/control/ws"), { Origin: BASE, "X-Dev-Email": "stranger@gmail.com" }), "non-member desk refused");
+
+  const desk = await open(wsUrl("/control/ws"), { Origin: BASE, "X-Dev-Email": OWNER });
+  await desk.next((m) => m.t === "snapshot");
+  const send = async (op, r) => { desk.ws.send(JSON.stringify({ t: "op", ref: r, op })); return desk.next((m) => (m.t === "ack" || m.t === "error") && m.ref === r); };
+  const added = await send({ t: "add", template: "lyrics_lt" }, 10);
+  assert.ok(added.id);
+  const t0 = Date.now();
+  await send({ t: "take", id: added.id }, 11);
+  const snap = await obs.next((m) => m.t === "snapshot" && m.state.items[added.id]?.state === "on");
+  assert.ok(Date.now() - t0 < 500, `took ${Date.now() - t0} ms`);
+  assert.equal(snap.state.items[added.id].targets.freeshow, false);
+  // flick FreeShow on
+  await send({ t: "update", id: added.id, targets: { obs: true, freeshow: true, stage: false } }, 12);
+  await fs.next((m) => m.t === "snapshot" && m.state.items[added.id]?.targets.freeshow === true);
+  await send({ t: "delete", id: added.id }, 13);
+  for (const c of [obs, fs, desk]) c.ws.close();
+});
