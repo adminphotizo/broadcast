@@ -24,11 +24,21 @@ function json(body, status = 200) {
   return withHeaders(Response.json(body, { status }), { "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" });
 }
 
+// Current stylesheet version (written by tools/build.py), so message pages never pick up a stale cached copy.
+let cssVersion = null;
+async function styleHref(env) {
+  if (cssVersion === null) {
+    try { cssVersion = (await (await env.ASSETS.fetch("https://assets.local/assets/version.json")).json()).css || ""; }
+    catch { cssVersion = ""; }
+  }
+  return cssVersion ? `/assets/style.css?v=${cssVersion}` : "/assets/style.css";
+}
+
 // Small branded message page (sign-in problems), styled by the public stylesheet; no script.
-function notice(status, title, body, action = "") {
+async function notice(env, status, title, body, action = "") {
   const html = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>${esc(title)} · Photizo Broadcast Studio</title><link rel="icon" href="/assets/favicon.png">
-<link rel="stylesheet" href="/assets/style.css"></head><body class="notice-page"><div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div></div>
+<link rel="stylesheet" href="${await styleHref(env)}"></head><body class="notice-page"><div class="sky" aria-hidden="true"><div class="stars s1"></div><div class="stars s2"></div></div>
 <main class="notice"><img src="/assets/mark-white.png" alt="" width="29" height="92"><h1>${esc(title)}</h1><p>${body}</p>
 <p class="notice-actions">${action}<a href="/">Back to home</a></p></main></body></html>`;
   return withHeaders(new Response(html, { status, headers: { "Content-Type": "text/html; charset=utf-8" } }),
@@ -46,12 +56,12 @@ async function gate(request, env, { api = false } = {}) {
   } else {
     if (!env.ACCESS_TEAM || !env.ACCESS_AUD || !env.TEAM) {
       return api ? json({ error: "Sign-in is not configured yet." }, 503)
-        : notice(503, "Control is locked", "Google sign-in has not been switched on for this site yet. The Head of Media needs to finish the Cloudflare Access setup.");
+        : await notice(env, 503, "Control is locked", "Google sign-in has not been switched on for this site yet. The Head of Media needs to finish the Cloudflare Access setup.");
     }
     const token = tokenFrom(request);
     if (!token) {
       return api ? json({ error: "Please sign in again." }, 401)
-        : notice(401, "Please sign in", `Open the control page at <b>${esc(new URL(request.url).host)}</b> and sign in with Google.`,
+        : await notice(env, 401, "Please sign in", `Open the control page at <b>${esc(new URL(request.url).host)}</b> and sign in with Google.`,
           `<a class="btn" href="/control">Sign in</a>`);
     }
     try {
@@ -59,14 +69,14 @@ async function gate(request, env, { api = false } = {}) {
     } catch (e) {
       const why = e instanceof AuthError ? e.message : "sign-in check failed";
       return api ? json({ error: `Please sign in again (${why}).` }, 401)
-        : notice(401, "Please sign in again", `Your sign-in could not be checked (${esc(why)}).`, `<a class="btn" href="${LOGOUT}">Sign in again</a>`);
+        : await notice(env, 401, "Please sign in again", `Your sign-in could not be checked (${esc(why)}).`, `<a class="btn" href="${LOGOUT}">Sign in again</a>`);
     }
   }
   email = String(email).trim().toLowerCase();
   const role = await team(env).roleOf(email);
   if (!role) {
     return api ? json({ error: "You are not on the media team." }, 403)
-      : notice(403, "Not on the media team yet", `You are signed in as <b>${esc(email)}</b>, but this address is not on the media team list. Ask a Broadcast Studio admin to add it, then try again.`,
+      : await notice(env, 403, "Not on the media team yet", `You are signed in as <b>${esc(email)}</b>, but this address is not on the media team list. Ask a Broadcast Studio admin to add it, then try again.`,
         `<a class="btn" href="${LOGOUT}">Use a different account</a>`);
   }
   return { email, role };
@@ -135,9 +145,10 @@ export default {
     if (path === "/" || path === "/index.html") return asset(env, request, "/index.html", PUBLIC_CSP);
     if (path === "/kit" || path === "/kit/") return asset(env, request, "/kit.html", PUBLIC_CSP);
     if (path.startsWith("/assets/")) {
-      const long = path.includes("/fonts/") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
+      // Fonts and version-stamped files (?v=) never change at the same address; everything else is re-checked hourly.
+      const long = path.includes("/fonts/") || url.searchParams.has("v") ? "public, max-age=31536000, immutable" : "public, max-age=3600";
       return asset(env, request, path, PUBLIC_CSP, long);
     }
-    return notice(404, "Page not found", "That page doesn't exist.");
+    return notice(env, 404, "Page not found", "That page doesn't exist.");
   },
 };

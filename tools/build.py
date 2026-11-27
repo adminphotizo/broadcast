@@ -4,7 +4,7 @@
 Usage:  python3 tools/build.py
 Everything organisation-specific comes from brand.json, so nothing is typed twice.
 """
-import html, json, math, random, shutil, struct
+import hashlib, html, json, math, random, shutil, struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -176,6 +176,11 @@ def main():
     g_svg, g_css = globe()
     css = (SITE / "assets/style.css").read_text().replace("{{GLOBE_CSS}}", g_css)
     (DIST / "assets/style.css").write_text(css)
+    # Version stamps: pages ask for style.css?v=<hash>, so a browser can never reuse an old copy after an update.
+    ver = lambda b: hashlib.sha256(b).hexdigest()[:10]
+    css_v = ver(css.encode())
+    js_v = ver((DIST / "assets/control.js").read_bytes())
+    (DIST / "assets/version.json").write_text(json.dumps({"css": css_v, "js": js_v}))
 
     kit = B.get("kitUrl") or ""
     if kit:  # the full kit site (GitHub Pages) once it is published
@@ -227,7 +232,10 @@ def main():
         page = (SITE / f"{name}.template.html").read_text()
         for k, v in rep.items():
             page = page.replace("{{" + k + "}}", v)
+        page = page.replace('href="/assets/style.css"', f'href="/assets/style.css?v={css_v}"')
+        page = page.replace('src="/assets/control.js"', f'src="/assets/control.js?v={js_v}"')
         assert "{{" not in page, f"unfilled placeholder in {name}"
+        assert f"style.css?v={css_v}" in page, f"stylesheet not versioned in {name}"
         assert 'style="' not in page, "inline style would break the strict CSP"
         assert "<script" not in page or name == "control", "only the control page may load a script"
         (DIST / f"{name}.html").write_text(page)
