@@ -1,5 +1,6 @@
 # Builds the link program for every platform and publishes a GitHub Release.
-# Runs on a tag like link-v1.0.0 (bump apps/link/VERSION first), or by hand with that tag.
+# Runs on a tag like link-v1.0.0 (bump apps/link/VERSION first), or by hand: Actions › Link program release ›
+# Run workflow, with the tag name. Run by hand, it builds main and creates the tag when it publishes the release.
 name: Link program release
 on:
   push:
@@ -19,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'push' && github.ref || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -47,5 +48,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
           else
-            gh release create "$TAG" out/* --title "Photizo link ${TAG#link-v}" --notes-file apps/link/RELEASE-NOTES.md
+            gh release create "$TAG" out/* --target "$(git rev-parse HEAD)" --title "Photizo link ${TAG#link-v}" --notes-file apps/link/RELEASE-NOTES.md
           fi
