@@ -47,6 +47,9 @@ export const TEMPLATES = [
     targets: { obs: false, freeshow: true, stage: false },
     fields: [text("ref", "Reference", 60), area("text", "Verse text", 6000), sel("version", "Version", ["KJV"], { def: "KJV" })],
     sample: { ref: "Psalm 23:1-3", version: "KJV", text: "The LORD is my shepherd; I shall not want. He maketh me to lie down in green pastures: he leadeth me beside the still waters. He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake." } }),
+  T({ id: "freeshow_verse", num: 203, cat: 2, name: "Scripture from FreeShow", kind: "verse", slot: "lower", targets: ON_OBS,
+    fields: [text("ref", "Reference", 80), area("text", "Verse text (filled by the link program)", 4000), text("version", "Version", 60)],
+    sample: { ref: "", text: "", version: "" } }),
   T({ id: "sermon_title", num: 301, cat: 3, name: "Sermon Title", kind: "sermon", slot: "lower", targets: ON_OBS,
     fields: [text("title", "Sermon title", 90), text("series", "Series (optional)", 60), text("speaker", "Speaker (optional)", 60)],
     sample: { title: "The Nations Are Taken", series: "Reaching Every Nation", speaker: "" } }),
@@ -98,6 +101,37 @@ export const TEMPLATE_BY_ID = Object.fromEntries(TEMPLATES.map((t) => [t.id, t])
 export const frameOf = (templateId) => TEMPLATE_BY_ID[templateId]?.frame;
 /** Automatic camera placement plan for the link program (null when switched off). */
 export const camPlan = (state) => framesCamPlan(state, frameOf);
+
+// ---------------------------------------------------------------- Scripture from FreeShow (the link program)
+export const LINK_ITEM = "freeshow-scripture";
+/**
+ * Applies what the link program read from FreeShow. value = { ref, text, version } or null (nothing, or not
+ * understood). Fail safe: null always takes the Scripture off. With Follow on, a verse goes on air by itself.
+ */
+export function applyLinkScripture(state0, value, { now = Date.now() } = {}) {
+  let s = structuredClone(state0);
+  const existing = s.items[LINK_ITEM];
+  if (!value) {
+    if (existing) existing.live = false; // FreeShow is no longer showing it
+    if (existing?.state === "on") { existing.state = "off"; existing.updatedBy = "FreeShow link"; return { state: s, log: "FreeShow Scripture went off" }; }
+    return { state: s, changed: Boolean(existing) };
+  }
+  if (!existing) {
+    const t = TEMPLATE_BY_ID.freeshow_verse;
+    s.items[LINK_ITEM] = { id: LINK_ITEM, template: t.id, data: cleanData(t.id, {}), targets: cleanTargets(null, t.targets), state: "cued", slot: t.slot, takenAt: 0, updatedBy: "FreeShow link" };
+    s.order.unshift(LINK_ITEM);
+  }
+  const it = s.items[LINK_ITEM];
+  it.live = true; // FreeShow is showing this verse now
+  const data = cleanData(it.template, { ref: value.ref, text: value.text, version: value.version, _page: 0 });
+  const changed = data.ref !== it.data.ref || data.text !== it.data.text || data.version !== it.data.version;
+  if (changed) { it.data = data; it.updatedBy = "FreeShow link"; }
+  if (s.link.follow && it.state !== "on") {
+    const r = applyOp(s, { t: "take", id: LINK_ITEM }, { who: "FreeShow link", now });
+    if (!r.error) return { state: r.state, log: `FreeShow Scripture on air: ${data.ref}` };
+  }
+  return { state: s, changed };
+}
 
 // ------------------------------------------------------------------ paging (Next / Prev)
 function greedy(words, max) {
@@ -296,8 +330,15 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
       return timerOp(s, op, now, who);
     case "link": {
       const p = op.patch && typeof op.patch === "object" ? op.patch : {};
+      const wasFollow = s.link.follow;
       s.link = cleanLink({ ...s.link, ...p, names: { ...s.link.names, ...(p.names || {}) } });
-      return { state: s, log: "changed the camera placement settings" };
+      // Follow switched on while FreeShow is showing a verse: put it on air now.
+      const fi = s.items[LINK_ITEM];
+      if (!wasFollow && s.link.follow && fi?.live && fi.state !== "on") {
+        const r = applyOp(s, { t: "take", id: LINK_ITEM }, { who, now });
+        if (!r.error) return { state: r.state, log: "turned Follow FreeShow on" };
+      }
+      return { state: s, log: "changed the FreeShow link or camera settings" };
     }
     default:
       return { error: "Unknown action." };

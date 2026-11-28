@@ -191,12 +191,17 @@ export function placed(rect, pos) {
 }
 
 // ---------------------------------------------------------------- automatic camera placement (brief §3.8)
-export const LINK_DEFAULTS = { camAuto: false, camFit: "fill", names: { cam1: "Camera 1", cam2: "Camera 2", cam3: "Camera 3", cam4: "Camera 4", camSlides: "Slides", camGuest: "Guest" } };
+// follow: show/hide FreeShow Scripture automatically. ndiSource/ndiOn: the NDI switch (a source enabled or disabled
+// in every OBS scene). camAuto: automatic camera placement (off by default).
+export const LINK_DEFAULTS = { follow: true, ndiSource: "", ndiOn: false, camAuto: false, camFit: "fill", names: { cam1: "Camera 1", cam2: "Camera 2", cam3: "Camera 3", cam4: "Camera 4", camSlides: "Slides", camGuest: "Guest" } };
 
 export function cleanLink(raw) {
   const out = structuredClone(LINK_DEFAULTS);
   if (!raw || typeof raw !== "object") return out;
   if (typeof raw.camAuto === "boolean") out.camAuto = raw.camAuto;
+  if (typeof raw.follow === "boolean") out.follow = raw.follow;
+  if (typeof raw.ndiOn === "boolean") out.ndiOn = raw.ndiOn;
+  if (typeof raw.ndiSource === "string") out.ndiSource = raw.ndiSource.trim().slice(0, 80);
   if (raw.camFit === "fill" || raw.camFit === "fit") out.camFit = raw.camFit;
   for (const k of Object.keys(out.names)) {
     const v = raw.names?.[k];

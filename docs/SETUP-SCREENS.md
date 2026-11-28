@@ -53,5 +53,5 @@ behind them in OBS.
    **Transform › Edit Transform**: Positional alignment **Top Left**, the X/Y position, Bounding box type
    **Scale to outer bounds**, the W/H as bounding box size, tick **Crop to bounding box**.
 3. Easier: import the OBS kit; it has a ready scene for every frame (**PFGM Frame • …**) with the cameras placed.
-4. **Automatic placement** (Control › Camera placement) will move the cameras for you once the link program is
-   running on the OBS computer. It is off until you switch it on.
+4. **Automatic placement** (Control › Camera placement) moves the cameras for you when the link program is
+   running on the OBS computer ([docs/FREESHOW-LINK.md](FREESHOW-LINK.md)). It is off until you switch it on.

@@ -25,6 +25,11 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
   and commit `kit/frames/` (the build checks they match). Frames never carry camera video; OBS does.
   Automatic camera placement (`state.link.camAuto`) is off by default and must never touch OBS when off.
 
+- Link program: the link token is shown once, only its SHA-256 is stored; `/link/ws` needs `Authorization: Bearer`.
+  The link may only send status and Scripture; anything not understood sends null (off air). The room's watchdog
+  takes FreeShow Scripture off within 10 s of the link going quiet. Bump `apps/link/VERSION` and `VERSION` in
+  `link.mjs` together, then tag `link-vX.Y.Z` to release.
+
 ## Testing (before merging to `main`)
 - `python3 tools/build.py` must pass its assertions; check pages at desktop and 390 px with no horizontal scroll.
 - `npm test` (unit) and, with `npm run dev` running, `E2E_URL=http://localhost:8787 npm test` (end-to-end).

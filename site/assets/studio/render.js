@@ -76,7 +76,7 @@ export function renderGraphic(item, ctx) {
       const card = h("div", "card");
       const side = h("div", "card-side"); side.append(logo("card-logo"));
       const main = h("div", "card-main");
-      if (d.kicker) main.append(h("div", "card-kicker", d.kicker));
+      if (d.kicker) main.append(h("div", "gcard-kicker", d.kicker));
       main.append(h("div", "card-heading fit-line", d.heading));
       if (d.body) main.append(h("div", "card-body fit", d.body));
       const meta = h("div", "card-meta");

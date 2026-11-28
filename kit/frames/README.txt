@@ -19,5 +19,5 @@ OBS by hand
   The OBS kit already contains a ready scene for every frame: "PFGM Frame • <name>".
 
 Automatic placement
-  The Broadcast Studio can place the cameras for you (Control › Camera placement) once the link program is
-  running on the OBS computer.
+  The Broadcast Studio can place the cameras for you (Control › Camera placement) when the link program is
+  running on the OBS computer (see docs/FREESHOW-LINK.md).

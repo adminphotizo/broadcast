@@ -30,6 +30,14 @@ E2E_URL=http://localhost:8787 npm test    # in a second terminal; plain `npm tes
 2. The custom domain `broadcast.photizofiregm.org` in `wrangler.jsonc` creates the DNS record on deploy:
    only with the owner's written approval. The zone photizofiregm.org must be on the same Cloudflare account.
 
+## Link program
+- `apps/link/link.mjs` (+ pure helpers in `lib.mjs`): FreeShow REST (`get_output`, port 5506) → Studio over
+  `/link/ws` (link token, Bearer); OBS WebSocket v5 (port 4455) for the NDI switch and automatic camera placement.
+- Releases: `.github/workflows/link-release.yml` builds Windows/Mac/Linux binaries with `bun build --compile` and a
+  Node `.mjs` on tags `link-v*`. Guide: [docs/FREESHOW-LINK.md](docs/FREESHOW-LINK.md).
+- Tests: `tests/link.test.mjs` (unit) and `tests/link-e2e.test.mjs` (fake FreeShow + fake OBS against wrangler dev;
+  `LINK_BIN=path` tests a compiled binary).
+
 ## Camera frames
 - `site/assets/studio/frames.js` is the single source of window geometry (17 frames, 1920×1080 px), used by the
   screens, the editor's OBS position box, `camPlan()` (automatic placement, off by default) and the kit.

@@ -126,6 +126,12 @@ async function controlApi(request, env, user, path) {
     await room(env).rotateKey(rot[1], user.email);
     return json({ ok: true });
   }
+  if (path === "/control/api/link-token") {
+    if (method === "GET") return json(await room(env).linkTokenInfo());
+    if (user.role !== "admin") return json({ error: "Only admins can manage the link token." }, 403);
+    if (method === "POST") return json({ token: await room(env).createLinkToken(user.email) }); // shown once
+    if (method === "DELETE") { await room(env).revokeLinkToken(user.email); return json({ ok: true }); }
+  }
   if (path === "/control/api/activity" && method === "GET") return json({ entries: await room(env).activity() });
   if (path === "/control/api/team" && method === "POST") {
     if (!(request.headers.get("Content-Type") || "").startsWith("application/json")) return json({ error: "Send JSON." }, 415);
@@ -169,6 +175,14 @@ export default {
         return asset(env, request, "/control.html", CONTROL_CSP);
       }
       return json({ error: "Not found" }, 404);
+    }
+
+    // The link program on the FreeShow/OBS computer: Authorization: Bearer <link token>.
+    if (path === "/link/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return json({ error: "Expected a WebSocket." }, 426);
+      const m = /^Bearer\s+(\S+)$/i.exec(request.headers.get("Authorization") || "");
+      if (!m || !(await room(env).checkLinkToken(m[1]))) return json({ error: "Link token not accepted." }, 401);
+      return toRoom(env, request, "link", "link");
     }
 
     // Screens: /o/obs, /o/freeshow, /o/stage with the secret screen key (?k=). Read-only.

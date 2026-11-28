@@ -2,7 +2,10 @@
 // Control desks and screens connect by WebSocket (hibernation API). Every change is checked by the shared
 // reducer in core.js, saved, and the new snapshot is sent to everyone. Screens can only listen.
 import { DurableObject } from "cloudflare:workers";
-import { applyOp, emptyState, normaliseState, OUTPUTS } from "../site/assets/studio/core.js";
+import { applyOp, applyLinkScripture, emptyState, normaliseState, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
+
+const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const WATCHDOG_MS = 10_000;
 
 const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const MAX_MSG = 64 * 1024;
@@ -13,7 +16,11 @@ export class OverlayRoom extends DurableObject {
     this.state = null;
     this.keys = null;
     this.log = null;
+    this.linkToken = null;    // { hash, createdAt, by } — the token itself is shown once and never stored
+    this.linkSeen = 0;        // last message from the link program (watchdog)
+    this.linkStatus = { connected: false };
     ctx.blockConcurrencyWhile(async () => {
+      this.linkToken = (await ctx.storage.get("linkToken")) || null;
       this.state = normaliseState(await ctx.storage.get("state"));
       this.keys = (await ctx.storage.get("keys")) || null;
       this.log = (await ctx.storage.get("log")) || [];
@@ -40,17 +47,63 @@ export class OverlayRoom extends DurableObject {
   }
   async activity() { return this.log.slice(-60).reverse(); }
 
+  // ---------------------------------------------------------------- link program token
+  async linkTokenInfo() { return this.linkToken ? { exists: true, createdAt: this.linkToken.createdAt, by: this.linkToken.by } : { exists: false }; }
+  async createLinkToken(who) {
+    const token = `pfl_${randomKey()}${randomKey()}`;
+    this.linkToken = { hash: await sha256(token), createdAt: Date.now(), by: who };
+    await this.ctx.storage.put("linkToken", this.linkToken);
+    for (const ws of this.ctx.getWebSockets("link")) ws.close(4001, "token replaced");
+    this.note(who, "made a new link token");
+    return token;
+  }
+  async revokeLinkToken(who) {
+    this.linkToken = null;
+    await this.ctx.storage.delete("linkToken");
+    for (const ws of this.ctx.getWebSockets("link")) ws.close(4001, "token revoked");
+    this.note(who, "revoked the link token");
+  }
+  async checkLinkToken(token) {
+    if (!this.linkToken || typeof token !== "string" || token.length < 20 || token.length > 200) return false;
+    return (await sha256(token)) === this.linkToken.hash;
+  }
+
+  // Watchdog: if the link program goes quiet, Scripture from FreeShow comes off within 10 s.
+  async alarm() {
+    const it = this.state.items[LINK_ITEM];
+    const quiet = Date.now() - this.linkSeen > WATCHDOG_MS;
+    if (it?.state === "on" && quiet) {
+      const r = applyLinkScripture(this.state, null);
+      this.state = r.state;
+      await this.ctx.storage.put("state", this.state);
+      this.note("FreeShow link", "went quiet: Scripture taken off");
+      this.broadcast();
+    }
+    if (this.ctx.getWebSockets("link").length || this.state.items[LINK_ITEM]?.state === "on") await this.ctx.storage.setAlarm(Date.now() + 3000);
+  }
+  sendLinkStatus() {
+    const msg = JSON.stringify({ t: "linkstatus", ...this.linkStatus });
+    for (const ws of this.ctx.getWebSockets("control")) { try { ws.send(msg); } catch { /* closed */ } }
+  }
+
   // ---------------------------------------------------------------- WebSockets
   async fetch(request) {
     // Only the Worker can reach this object; it has already checked sign-in or the screen key.
     const role = request.headers.get("X-Room-Role");
     const who = request.headers.get("X-Room-Who") || "";
-    if (request.headers.get("Upgrade") !== "websocket" || !["control", "display"].includes(role)) {
+    if (request.headers.get("Upgrade") !== "websocket" || !["control", "display", "link"].includes(role)) {
       return new Response("Expected a WebSocket", { status: 426 });
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    const tags = role === "control" ? ["control", `who:${who}`] : ["display", `display:${who}`];
+    const tags = role === "control" ? ["control", `who:${who}`] : role === "link" ? ["link"] : ["display", `display:${who}`];
+    if (role === "link") {
+      for (const old of this.ctx.getWebSockets("link")) old.close(4002, "another link connected"); // one link at a time
+      this.linkSeen = Date.now();
+      this.linkStatus = { connected: true, since: Date.now() };
+      this.sendLinkStatus();
+      await this.ctx.storage.setAlarm(Date.now() + 3000);
+    }
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment({ role, who });
     server.send(JSON.stringify(this.snapshot(role)));
@@ -60,7 +113,7 @@ export class OverlayRoom extends DurableObject {
 
   snapshot(role) {
     const msg = { t: "snapshot", now: Date.now(), state: this.state };
-    if (role === "control") msg.log = this.log.slice(-30).reverse();
+    if (role === "control") { msg.log = this.log.slice(-30).reverse(); msg.linkstatus = this.linkStatus; }
     return msg;
   }
 
@@ -69,7 +122,11 @@ export class OverlayRoom extends DurableObject {
     if (typeof raw !== "string" || raw.length > MAX_MSG) return this.err(ws, "Message too large.");
     let msg;
     try { msg = JSON.parse(raw); } catch { return this.err(ws, "Bad message."); }
-    if (msg?.t === "ping") return ws.send(JSON.stringify({ t: "pong", now: Date.now(), ref: msg.ref }));
+    if (msg?.t === "ping") {
+      if (meta.role === "link") this.linkSeen = Date.now();
+      return ws.send(JSON.stringify({ t: "pong", now: Date.now(), ref: msg.ref }));
+    }
+    if (meta.role === "link") return this.fromLink(ws, msg);
     if (meta.role !== "control") return this.err(ws, "Screens can't change anything.");
     if (msg?.t !== "op" || !msg.op) return this.err(ws, "Unknown message.");
 
@@ -82,8 +139,40 @@ export class OverlayRoom extends DurableObject {
     this.broadcast();
   }
 
+  // The link program may only report status and Scripture from FreeShow.
+  async fromLink(ws, msg) {
+    this.linkSeen = Date.now();
+    if (msg?.t === "status") {
+      const pick = (v, ok) => (ok.includes(v) ? v : "unknown");
+      this.linkStatus = { connected: true, since: this.linkStatus.since || Date.now(),
+        freeshow: pick(msg.freeshow, ["ok", "unreachable", "unauthorised", "not-understood", "starting"]),
+        obs: pick(msg.obs, ["ok", "off", "unreachable", "unauthorised", "source-missing", "starting"]),
+        obsDetail: String(msg.obsDetail || "").slice(0, 200), version: String(msg.version || "").slice(0, 20) };
+      this.sendLinkStatus();
+      return;
+    }
+    if (msg?.t === "scripture") {
+      const v = msg.value;
+      const value = v && typeof v === "object" && typeof v.text === "string" ? { ref: String(v.ref || ""), text: v.text, version: String(v.version || "") } : null;
+      const r = applyLinkScripture(this.state, value);
+      if (r.state !== this.state) {
+        this.state = r.state;
+        await this.ctx.storage.put("state", this.state);
+        if (r.log) this.note("FreeShow link", r.log.replace(/^FreeShow /, ""));
+        this.broadcast();
+      }
+      return;
+    }
+    this.err(ws, "Unknown message.");
+  }
+
   async webSocketClose(ws, code) {
     try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch { /* already closed */ }
+    if (ws.deserializeAttachment()?.role === "link" && !this.ctx.getWebSockets("link").some((w) => w !== ws)) {
+      this.linkStatus = { connected: false, lastSeen: this.linkSeen };
+      this.sendLinkStatus();
+      await this.ctx.storage.setAlarm(Date.now() + 3000); // watchdog takes Scripture off within 10 s
+    }
     this.sendPresence();
   }
   async webSocketError() { this.sendPresence(); }

@@ -1,5 +1,5 @@
 // The graphics desk on /control: screens, template library, split editor with Send-to switches, rundown, speaker timer.
-import { TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState } from "./core.js";
+import { LINK_ITEM, TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState } from "./core.js";
 import { renderGraphic, fitAll, tickAll, visibleFor } from "./render.js";
 import { frameGeometry, placed, LINK_DEFAULTS } from "./frames.js";
 
@@ -27,7 +27,8 @@ function connect() {
   ws.onopen = () => { tries = 0; setConn("ok"); };
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); renderAll(); if (m.log) renderLog(m.log); }
+    if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); if (m.linkstatus) linkStatus = m.linkstatus; renderAll(); if (m.log) renderLog(m.log); }
+    else if (m.t === "linkstatus") { linkStatus = m; renderLink(); }
     else if (m.t === "ack" || m.t === "error") {
       const w = waiting.get(m.ref); waiting.delete(m.ref);
       if (m.t === "error") toast(m.error, "bad");
@@ -89,6 +90,7 @@ function renderAll() {
   renderPanes();
   renderTimerReadout();
   renderCamSettings();
+  renderLink();
 }
 
 let lastPresence = null;
@@ -459,6 +461,80 @@ function renderCamSettings() {
   box.replaceChildren(auto, fit, names, save);
 }
 
+// ---------------------------------------------------------------- FreeShow link panel
+let linkStatus = { connected: false };
+const STATUS_TEXT = {
+  freeshow: { ok: "FreeShow connected", unreachable: "FreeShow not reachable", unauthorised: "FreeShow password wrong", "not-understood": "FreeShow answer not understood", starting: "FreeShow: starting" },
+  obs: { ok: "OBS connected", off: "OBS not used", unreachable: "OBS not reachable", unauthorised: "OBS password wrong", "source-missing": "OBS source missing", starting: "OBS: starting" },
+};
+let linkRendered = "";
+function renderLink() {
+  const box = $("#d-link");
+  if (!box) return;
+  const l = state.link;
+  const it = state.items[LINK_ITEM];
+  const key = JSON.stringify([linkStatus, l.follow, l.ndiOn, l.ndiSource, it?.state, it?.data?.ref, it?.data?.text]);
+  if (key === linkRendered || box.contains(document.activeElement)) return;
+  linkRendered = key;
+  const pills = h("div", "link-pills");
+  const pill = (txt, ok) => h("span", `pill ${ok ? "conn-ok" : "conn-lost"}`, txt);
+  pills.append(pill(linkStatus.connected ? `Link connected${linkStatus.version ? ` · v${linkStatus.version}` : ""}` : "Link program not connected", linkStatus.connected));
+  if (linkStatus.connected) {
+    pills.append(pill(STATUS_TEXT.freeshow[linkStatus.freeshow] || "FreeShow: unknown", linkStatus.freeshow === "ok"));
+    pills.append(pill(STATUS_TEXT.obs[linkStatus.obs] || "OBS: unknown", ["ok", "off"].includes(linkStatus.obs)));
+  }
+  const detail = linkStatus.obsDetail ? h("p", "pe-hint", linkStatus.obsDetail) : null;
+  const verse = h("div", "link-verse");
+  if (it && (it.data.text || it.data.ref)) {
+    verse.append(h("b", null, it.data.ref || "Scripture"), h("span", null, it.data.text.slice(0, 160) + (it.data.text.length > 160 ? "…" : "")));
+    const acts = h("div", "link-acts");
+    acts.append(it.state === "on" ? btn("Hide", "btn-danger btn-small", () => op({ t: "hide", id: LINK_ITEM })) : btn("Show", "btn-small", () => op({ t: "take", id: LINK_ITEM })),
+      btn("Open in editor", "btn-ghost btn-small", () => openIn(active, LINK_ITEM)));
+    verse.append(acts);
+  } else verse.append(h("span", "pe-hint", "No Scripture from FreeShow yet. Show a verse in FreeShow's Bible drawer."));
+  const follow = h("label", "field field-toggle cam-auto");
+  const fcb = h("input"); fcb.type = "checkbox"; fcb.checked = l.follow;
+  fcb.addEventListener("change", () => op({ t: "link", patch: { follow: fcb.checked } }));
+  follow.append(fcb, h("span", null, "Follow FreeShow: show and hide Scripture on the stream automatically"));
+  const ndi = h("div", "link-ndi");
+  const nf = h("label", "field"); nf.append(h("span", null, "NDI source name in OBS (FreeShow's output)"));
+  const ni = h("input"); ni.type = "text"; ni.maxLength = 80; ni.value = l.ndiSource; ni.placeholder = "e.g. FreeShow NDI";
+  nf.append(ni);
+  const nb = h("div", "link-acts");
+  nb.append(btn("NDI on", `btn-small ${l.ndiOn ? "" : "btn-ghost"}`, () => op({ t: "link", patch: { ndiSource: ni.value, ndiOn: true } })),
+    btn("NDI off", `btn-small ${l.ndiOn ? "btn-ghost" : ""}`, () => op({ t: "link", patch: { ndiSource: ni.value, ndiOn: false } })));
+  ndi.append(nf, nb);
+  box.replaceChildren(...[pills, detail, verse, follow, ndi].filter(Boolean));
+}
+
+async function setupLinkToken() {
+  const box = $("#d-token");
+  if (!box) return;
+  let info;
+  try { info = await (await fetch("/control/api/link-token", { headers: { Accept: "application/json" } })).json(); } catch { info = null; }
+  const me = await (await fetch("/control/api/me")).json().catch(() => ({}));
+  box.replaceChildren();
+  box.append(h("p", "pe-hint", info?.exists ? `A link token is active (made by ${info.by || "an admin"}${info.createdAt ? `, ${new Date(info.createdAt).toLocaleDateString("en-GB")}` : ""}).` : "No link token yet."));
+  if (me.role !== "admin") { box.append(h("p", "pe-hint", "Only admins can make or revoke the link token.")); return; }
+  const out = h("div", "token-out");
+  const make = btn(info?.exists ? "Make a new link token" : "Make a link token", "btn-small", async () => {
+    if (info?.exists && !confirm("Make a new link token? The old one stops working at once, so the link program needs the new one (run it with --setup).")) return;
+    const r = await (await fetch("/control/api/link-token", { method: "POST", headers: { Accept: "application/json" } })).json();
+    if (!r.token) { toast(r.error || "Couldn't make a token.", "bad"); return; }
+    const code = h("code", "token-code", r.token);
+    const copy = btn("Copy", "btn-ghost btn-small", async () => { try { await navigator.clipboard.writeText(r.token); toast("Link token copied.", "ok"); } catch { prompt("Copy:", r.token); } });
+    out.replaceChildren(h("p", "pe-hint", "Shown once. Paste it into the link program when it asks for the link token."), code, copy);
+    setupLinkToken.keep = out;
+  });
+  const revoke = info?.exists ? btn("Revoke", "btn-danger btn-small", async () => {
+    if (!confirm("Revoke the link token? The link program disconnects at once.")) return;
+    await fetch("/control/api/link-token", { method: "DELETE" });
+    toast("Link token revoked.", "ok"); setupLinkToken();
+  }) : null;
+  const acts = h("div", "link-acts"); acts.append(...[make, revoke].filter(Boolean));
+  box.append(acts, out);
+}
+
 // ---------------------------------------------------------------- activity
 function renderLog(entries) {
   const ol = $("#d-log");
@@ -489,5 +565,6 @@ setupTimer();
 renderLibrary();
 renderPanes();
 setupScreens();
+setupLinkToken();
 connect();
 setInterval(() => { renderTimerReadout(); document.querySelectorAll(".pe-prev").forEach((b) => tickAll(b, state.timer, now())); }, 250);
