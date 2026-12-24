@@ -1,11 +1,13 @@
 // OverlayRoom: the live state of the Broadcast Studio (one instance, named "live").
 // Control desks and screens connect by WebSocket (hibernation API). Every change is checked by the shared
-// reducer in core.js, saved, and the new snapshot is sent to everyone. Screens can only listen.
+// reducer in core.js, saved, and sent out: desks get everything, screens and the link program only what they need.
+// Screens can only listen.
 import { DurableObject } from "cloudflare:workers";
-import { applyOp, applyLinkScripture, emptyState, normaliseState, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
+import { applyOp, applyLinkScripture, emptyState, normaliseState, stateForScreen, stateForLink, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const WATCHDOG_MS = 10_000;
+const BACKUP = "state_backup_2026"; // the rundown as it was before the 2026 update, copied once and never overwritten
 
 const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const MAX_MSG = 64 * 1024;
@@ -21,7 +23,9 @@ export class OverlayRoom extends DurableObject {
     this.linkStatus = { connected: false };
     ctx.blockConcurrencyWhile(async () => {
       this.linkToken = (await ctx.storage.get("linkToken")) || null;
-      this.state = normaliseState(await ctx.storage.get("state"));
+      const saved = await ctx.storage.get("state");
+      if (saved && !(await ctx.storage.get(BACKUP))) await ctx.storage.put(BACKUP, saved);
+      this.state = normaliseState(saved);
       this.keys = (await ctx.storage.get("keys")) || null;
       this.log = (await ctx.storage.get("log")) || [];
       if (!this.keys) {
@@ -106,13 +110,15 @@ export class OverlayRoom extends DurableObject {
     }
     this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment({ role, who });
-    server.send(JSON.stringify(this.snapshot(role)));
+    server.send(JSON.stringify(this.snapshot(role, who)));
     this.sendPresence();
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  snapshot(role) {
-    const msg = { t: "snapshot", now: Date.now(), state: this.state };
+  // For a screen, `who` is the screen's name (obs, freeshow or stage).
+  snapshot(role, who) {
+    const state = role === "control" ? this.state : role === "link" ? stateForLink(this.state) : stateForScreen(this.state, who);
+    const msg = { t: "snapshot", now: Date.now(), state };
     if (role === "control") { msg.log = this.log.slice(-30).reverse(); msg.linkstatus = this.linkStatus; }
     return msg;
   }
@@ -180,11 +186,13 @@ export class OverlayRoom extends DurableObject {
   err(ws, error, ref) { try { ws.send(JSON.stringify({ t: "error", error, ref })); } catch { /* gone */ } }
 
   broadcast() {
-    const forDisplay = JSON.stringify(this.snapshot("display"));
-    const forControl = JSON.stringify(this.snapshot("control"));
+    const made = new Map(); // one message per kind of connection
     for (const ws of this.ctx.getWebSockets()) {
-      const role = ws.deserializeAttachment()?.role;
-      try { ws.send(role === "control" ? forControl : forDisplay); } catch { /* closed */ }
+      const { role, who } = ws.deserializeAttachment() || {};
+      if (!role) continue;
+      const kind = role === "display" ? `display:${who}` : role;
+      if (!made.has(kind)) made.set(kind, JSON.stringify(this.snapshot(role, who)));
+      try { ws.send(made.get(kind)); } catch { /* closed */ }
     }
   }
 

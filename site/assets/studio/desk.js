@@ -2,6 +2,8 @@
 import { LINK_ITEM, TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState } from "./core.js";
 import { renderGraphic, fitAll, tickAll, visibleFor } from "./render.js";
 import { frameGeometry, placed, LINK_DEFAULTS } from "./frames.js";
+import { Drafts } from "./drafts.js";
+import { shownKey, recordShown, cleanShown } from "./shown.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -13,7 +15,11 @@ let offset = 0;
 const now = () => Date.now() + offset;
 let ws = null, ref = 0, tries = 0;
 const waiting = new Map();
-const panes = [{ id: null, rendered: null, dirty: false, data: null, timer: 0 }, { id: null, rendered: null, dirty: false, data: null, timer: 0 }];
+const panes = [{ id: null, rendered: null }, { id: null, rendered: null }];
+const drafts = new Drafts();
+let liveTyping = store.get("desk-live-typing", false) === true;
+let shown = cleanShown(store.get("desk-shown", []));
+let rdTab = "rundown"; // or "shown"
 let active = 0;
 let split = store.get("desk-split", false);
 panes[0].id = store.get("desk-pane0", null);
@@ -27,7 +33,7 @@ function connect() {
   ws.onopen = () => { tries = 0; setConn("ok"); };
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); if (m.linkstatus) linkStatus = m.linkstatus; renderAll(); if (m.log) renderLog(m.log); }
+    if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); if (m.linkstatus) linkStatus = m.linkstatus; onState(); renderAll(); if (m.log) renderLog(m.log); }
     else if (m.t === "linkstatus") { linkStatus = m; renderLink(); }
     else if (m.t === "ack" || m.t === "error") {
       const w = waiting.get(m.ref); waiting.delete(m.ref);
@@ -53,6 +59,14 @@ function op(o) {
 }
 setInterval(() => { if (ws?.readyState === 1) ws.send(JSON.stringify({ t: "ping" })); }, 25000);
 
+function onState() {
+  if (drafts.sync(state)) toast("FreeShow moved to another verse, so your unsaved edit to the last one was dropped.", "bad");
+  const list = recordShown(shown, state);
+  if (list !== shown) { shown = list; store.set("desk-shown", shown); }
+}
+// Unsaved edits live only in this page.
+addEventListener("beforeunload", (e) => { if (drafts.size) e.preventDefault(); });
+
 function setConn(s) {
   const p = $("#d-conn");
   p.className = `pill conn-${s}`;
@@ -77,6 +91,14 @@ const summary = (it) => {
   }
   return d.name || d.title || d.heading || d.label || d.text || d.song || "";
 };
+/** Redraws a list without losing the keyboard focus or the scroll position. Buttons to keep are marked data-focus. */
+function redraw(el, nodes) {
+  const held = el.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const top = el.scrollTop;
+  el.replaceChildren(...nodes);
+  el.scrollTop = top;
+  if (held) [...el.querySelectorAll("[data-focus]")].find((n) => n.dataset.focus === held)?.focus({ preventScroll: true });
+}
 const targetText = (tg) => OUTPUTS.filter((o) => tg[o]).map((o) => OUTPUT_NAMES[o]).join(" + ") || "No screen";
 
 // ---------------------------------------------------------------- top bar & screens
@@ -86,11 +108,40 @@ function renderAll() {
   air.textContent = onAir ? "On air" : "Nothing on air";
   air.className = `pill ${onAir ? "pill-live" : ""}`;
   for (const o of OUTPUTS) $(`#scr-${o}`)?.classList.toggle("on-air", visibleFor(state, o).length > 0 || (o === "stage" && state.timer.mode !== "idle"));
+  renderScreenLists();
   renderRundown();
   renderPanes();
   renderTimerReadout();
   renderCamSettings();
   renderLink();
+}
+
+// What is on each screen, front first, with a button to take it off that screen only.
+function renderScreenLists() {
+  for (const o of OUTPUTS) {
+    const ul = $(`#scr-${o} .scr-list`);
+    if (!ul) continue;
+    const rows = visibleFor(state, o).reverse().map((it) => {
+      const name = TEMPLATE_BY_ID[it.template].name;
+      const li = h("li", "scr-row");
+      const words = summary(it);
+      const txt = h("span", "scr-txt", name);
+      if (words) txt.append(h("small", null, ` · ${words}`));
+      const off = btn("✕", "btn-danger scr-off", () => takeOff(it.id, o), `Take it off ${OUTPUT_NAMES[o]} only`);
+      off.setAttribute("aria-label", `Take ${name}${words ? `, ${words},` : ""} off ${OUTPUT_NAMES[o]}`);
+      off.dataset.focus = it.id;
+      li.append(txt, off);
+      return li;
+    });
+    if (o === "stage" && state.timer.mode !== "idle" && !visibleFor(state, o).some((it) => it.slot === "fullscreen")) rows.push(h("li", "scr-row scr-note", "Speaker timer (clear it in the Speaker timer panel)"));
+    redraw(ul, rows.length ? rows : [h("li", "scr-row scr-note", `Nothing on ${OUTPUT_NAMES[o]}`)]);
+  }
+}
+async function takeOff(id, output) {
+  const r = await op({ t: "hide", id, output });
+  if (r.t !== "ack") return;
+  const left = OUTPUTS.filter((o) => o !== output && state.items[id]?.state === "on" && state.items[id].targets[o]);
+  toast(`Taken off ${OUTPUT_NAMES[output]}.${left.length ? ` Still on ${left.map((o) => OUTPUT_NAMES[o]).join(" + ")}.` : ""}`, "ok");
 }
 
 let lastPresence = null;
@@ -123,7 +174,8 @@ async function setupScreens() {
     }
     const foot = h("div", "scr-foot");
     foot.append(btn(`Clear ${OUTPUT_NAMES[o]}`, "btn-ghost btn-small", () => op({ t: "clear", output: o })));
-    card.append(head, box, foot);
+    const on = h("ul", "scr-list"); on.setAttribute("aria-label", `On ${OUTPUT_NAMES[o]} now`);
+    card.append(head, box, on, foot);
     wrap.append(card);
   }
   renderLinks(data);
@@ -186,32 +238,153 @@ function renderLibrary() {
 
 // ---------------------------------------------------------------- rundown
 function renderRundown() {
+  if (drag) return; // redrawn when the drag ends
+  for (const b of document.querySelectorAll("[data-rdtab]")) b.setAttribute("aria-pressed", String(b.dataset.rdtab === rdTab));
+  $("#rd-shown-n").textContent = shown.length ? ` ${shown.length}` : "";
+  $("#d-rundown").hidden = rdTab !== "rundown";
+  $("#d-rd-keys").hidden = rdTab !== "rundown";
+  $("#d-shown-box").hidden = rdTab !== "shown";
+  if (rdTab === "shown") renderShown();
   const ul = $("#d-rundown");
-  ul.replaceChildren();
   const list = items();
-  if (!list.length) { ul.append(h("li", "rd-empty", "Nothing here yet. Pick a template on the left.")); return; }
-  list.forEach((it, i) => {
+  if (!list.length) { ul.replaceChildren(h("li", "rd-empty", "Nothing here yet. Pick a template on the left.")); return; }
+  redraw(ul, list.map((it, i) => {
     const t = TEMPLATE_BY_ID[it.template];
     const li = h("li", `rd-item state-${it.state}${panes.some((p, pi) => p.id === it.id && (split || pi === 0)) ? " open" : ""}`);
-    const main = h("button", "rd-main"); main.type = "button";
+    li.dataset.id = it.id;
+    const grip = h("button", "rd-grip", "⠿"); grip.type = "button";
+    grip.title = "Drag to reorder, or press ↑ ↓";
+    grip.setAttribute("aria-label", `Move ${t.name}${summary(it) ? `, ${summary(it)}` : ""}. Position ${i + 1} of ${list.length}. Press the up or down arrow key.`);
+    grip.dataset.focus = `grip:${it.id}`;
+    // Without this the browser selects page text while dragging, then drags that text and cancels the next drag.
+    grip.addEventListener("mousedown", (e) => { e.preventDefault(); getSelection()?.removeAllRanges(); grip.focus({ preventScroll: true }); });
+    grip.addEventListener("pointerdown", (e) => startDrag(e, it.id));
+    grip.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const from = state.order.indexOf(it.id), to = from + (e.key === "ArrowUp" ? -1 : 1);
+      if (to >= 0 && to < state.order.length) reorder(it.id, to);
+    });
+    const main = h("button", "rd-main"); main.type = "button"; main.dataset.focus = `open:${it.id}`;
     main.title = "Open in the editor";
     main.append(h("span", "rd-num", i < 9 ? String(i + 1) : ""), h("span", "rd-dot"));
     const txt = h("span", "rd-txt");
+    if (drafts.has(it.id)) txt.append(h("em", "rd-draft", "Unsaved changes"));
     txt.append(h("b", null, t.name), h("small", null, `${targetText(it.targets)}${summary(it) ? ` · ${summary(it)}` : ""}`));
     main.append(txt);
     main.addEventListener("click", () => openIn(active, it.id));
     const acts = h("span", "rd-acts");
-    if (it.state === "on") acts.append(btn("Hide", "btn-danger btn-small", () => op({ t: "hide", id: it.id })));
-    else acts.append(btn("Show", "btn-small", () => op({ t: "take", id: it.id })));
-    li.append(main, acts);
-    ul.append(li);
-  });
+    const act = it.state === "on" ? btn("Hide", "btn-danger btn-small", () => op({ t: "hide", id: it.id })) : btn("Show", "btn-small", () => show(it.id));
+    act.dataset.focus = `act:${it.id}`;
+    acts.append(act);
+    li.append(grip, main, acts);
+    return li;
+  }));
+}
+
+// Moves an item to a place in the rundown: at once here, then on the server.
+async function reorder(id, to) {
+  const before = state.order;
+  const order = before.filter((x) => x !== id);
+  order.splice(to, 0, id);
+  if (order.every((x, i) => x === before[i])) return;
+  state.order = order;
+  renderRundown();
+  const r = await op({ t: "move", order });
+  if (r.t === "ack") toast(`Moved ${TEMPLATE_BY_ID[state.items[id]?.template]?.name || "item"} to ${to + 1} of ${order.length}.`, "ok");
+  else if (state.order === order) { state.order = before; renderRundown(); }
+}
+
+let drag = null; // { id, before } while a rundown item is being dragged; before = the item it would land above
+function startDrag(e, id) {
+  if (e.button !== 0 || drag) return;
+  const grip = e.currentTarget, ul = $("#d-rundown");
+  const rows = [...ul.querySelectorAll(".rd-item")];
+  const me = rows.find((r) => r.dataset.id === id);
+  const startY = e.clientY;
+  let y = startY, moved = false, frame = 0;
+  drag = { id, before: undefined };
+  grip.setPointerCapture(e.pointerId);
+  const place = () => {
+    const box = ul.getBoundingClientRect();
+    if (y < box.top + 36) ul.scrollTop -= 8; else if (y > box.bottom - 36) ul.scrollTop += 8;
+    const next = rows.find((r) => { const b = r.getBoundingClientRect(); return y < b.top + b.height / 2; });
+    drag.before = next?.dataset.id ?? null;
+    for (const r of rows) r.classList.remove("drop-before", "drop-after");
+    if (next) next.classList.add("drop-before"); else rows.at(-1).classList.add("drop-after");
+    frame = requestAnimationFrame(place);
+  };
+  const move = (ev) => {
+    y = ev.clientY;
+    if (!moved && Math.abs(y - startY) > 4) { moved = true; me.classList.add("lifted"); place(); }
+  };
+  const end = (drop) => {
+    cancelAnimationFrame(frame);
+    const { before } = drag;
+    drag = null;
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", cancel);
+    removeEventListener("keydown", key, true);
+    renderRundown(); // also shows anything that arrived during the drag
+    if (!drop || !moved || before === id || !state.items[id]) return;
+    const rest = state.order.filter((x) => x !== id);
+    const at = before === null ? rest.length : rest.indexOf(before);
+    if (at >= 0) reorder(id, at);
+  };
+  const up = () => end(true), cancel = () => end(false);
+  // While dragging, Esc cancels the drag (and must not take a graphic off air); other keys do nothing.
+  const key = (ev) => { ev.preventDefault(); ev.stopPropagation(); if (ev.key === "Escape") cancel(); };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", cancel);
+  addEventListener("keydown", key, true);
+}
+
+// ---------------------------------------------------------------- shown before (kept on this device)
+const whenFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function renderShown() {
+  const q = $("#d-shown-find").value.trim().toLowerCase();
+  const list = shown.filter((x) => !q || `${TEMPLATE_BY_ID[x.template].name} ${Object.values(x.data).join(" ")}`.toLowerCase().includes(q));
+  $("#d-shown-clear").hidden = !shown.length;
+  redraw($("#d-shown"), list.length ? list.map((x) => {
+    const name = TEMPLATE_BY_ID[x.template].name, words = summary(x);
+    const li = h("li", "rd-item sh-item");
+    const txt = h("div", "rd-txt sh-txt");
+    txt.append(h("b", null, name), h("small", null, `${targetText(x.targets)}${words ? ` · ${words}` : ""}`), h("small", null, whenFmt.format(x.at)));
+    const acts = h("div", "sh-acts");
+    const use = btn("Use again", "btn-ghost btn-small", () => reuse(x, false), "Put it in the rundown and open it in the editor");
+    const go = btn("Show now", "btn-small", () => reuse(x, true), `Show it now on ${targetText(x.targets)}`);
+    const del = btn("✕", "btn-ghost btn-small", () => { shown = shown.filter((y) => y.key !== x.key); store.set("desk-shown", shown); renderRundown(); }, "Remove from this list");
+    del.setAttribute("aria-label", `Remove ${name}${words ? `, ${words},` : ""} from Shown before`);
+    use.dataset.focus = `use:${x.key}`; go.dataset.focus = `now:${x.key}`; del.dataset.focus = `del:${x.key}`;
+    acts.append(use, go, del);
+    li.append(txt, acts);
+    return li;
+  }) : [h("li", "rd-empty", shown.length ? "Nothing matches that." : "Nothing yet. Graphics appear here once they have been on a screen.")]);
+}
+async function reuse(x, showNow) {
+  const same = items().find((it) => shownKey(it.template, it.data) === x.key);
+  let id = same?.id;
+  if (!same) {
+    const r = await op({ t: "add", template: x.template, data: x.data, targets: x.targets });
+    if (r.t !== "ack") return;
+    id = r.id;
+  } else if (same.state !== "on") {
+    const r = await op({ t: "update", id, targets: x.targets });
+    if (r.t !== "ack") return;
+  }
+  if (showNow) {
+    // Exactly the words that were shown before, so any unsaved edit to the item stays a draft.
+    const r = await op({ t: "take", id });
+    if (r.t === "ack") toast(`Showing on ${targetText(same?.state === "on" ? same.targets : x.targets)}.`, "ok");
+  } else {
+    rdTab = "rundown";
+    openIn(active, id);
+    toast(same ? "It is still in the rundown. Opened in the editor." : "Back in the rundown. Check it, then press Show.", "ok");
+  }
 }
 
 // ---------------------------------------------------------------- editor panes
 function openIn(i, id) {
   if (!split) i = 0;
-  panes[i].id = id; panes[i].rendered = null; panes[i].dirty = false;
+  panes[i].id = id; panes[i].rendered = null;
   store.set(`desk-pane${i}`, id);
   setActive(i);
   renderPanes(); renderRundown();
@@ -233,16 +406,9 @@ function renderPanes() {
   setActive(active);
 }
 
-function paneItem(i) {
-  const p = panes[i];
-  const it = p.id && state.items[p.id];
-  if (!it) return null;
-  return p.dirty && p.data ? { ...it, data: p.data } : it;
-}
-
 function renderPane(i, el) {
   const p = panes[i];
-  const it = paneItem(i);
+  const it = p.id && state.items[p.id];
   const body = el.querySelector(".pane-body");
   if (!it) {
     p.rendered = null;
@@ -257,6 +423,21 @@ function renderPane(i, el) {
     body.replaceChildren(buildForm(i, it, t));
   }
   // live parts (state, targets, page, preview) refresh without touching what is being typed
+  const data = drafts.data(it), dirty = drafts.has(it.id);
+  for (const el of body.querySelectorAll(".pe-fields [data-key]")) {
+    if (el === document.activeElement) continue;
+    const v = data[el.dataset.key];
+    if (el.type === "checkbox") el.checked = Boolean(v); else if (el.value !== String(v ?? "")) el.value = v ?? "";
+  }
+  const save = body.querySelector(".pe-save");
+  save.disabled = !dirty; save.textContent = dirty ? "Save" : "Saved";
+  body.querySelector(".pe-undo").hidden = !dirty;
+  body.querySelector(".pe-live input").checked = liveTyping;
+  const note = body.querySelector(".pe-note-draft");
+  note.classList.toggle("dirty", dirty && !liveTyping);
+  note.textContent = liveTyping ? "Changes go on air as you type."
+    : dirty ? (it.state === "on" ? "Unsaved changes. The screens still show the old words until you press Save." : "Unsaved changes. Press Save, or Show to save and show.")
+    : "Your edits stay here until you press Save or Show.";
   const st = body.querySelector(".pe-state");
   st.textContent = it.state === "on" ? "ON AIR" : it.state === "off" ? "Off" : "Ready";
   st.className = `pe-state st-${it.state}`;
@@ -271,8 +452,8 @@ function renderPane(i, el) {
   pg.textContent = pages.length > 1 ? `Page ${pageIndex(it) + 1} of ${pages.length}` : "";
   body.querySelectorAll(".pe-step").forEach((b) => { b.disabled = pages.length < 2; });
   body.querySelector(".pe-show").textContent = it.state === "on" ? "Show again" : "Show";
-  drawPreview(body.querySelector(".pe-prev"), it);
-  if (t.kind === "frame") renderObsBox(body.querySelector(".pe-obs"), it, t);
+  drawPreview(body.querySelector(".pe-prev"), { ...it, data });
+  if (t.kind === "frame") renderObsBox(body.querySelector(".pe-obs"), { ...it, data }, t);
 }
 
 // OBS position box: where to put each camera in OBS by hand (top-left alignment, canvas 1920×1080).
@@ -355,9 +536,8 @@ function buildForm(i, it, t) {
     else { input = h("input"); input.type = f.type === "number" ? "number" : f.type === "datetime" ? "datetime-local" : "text"; if (f.type === "number") { input.min = f.min; input.max = f.max; } }
     input.id = id; input.dataset.key = f.key;
     if (f.max && (f.type === "text" || f.type === "textarea")) input.maxLength = f.max;
-    const v = it.data[f.key];
-    if (f.type === "toggle") input.checked = Boolean(v); else input.value = v ?? "";
-    input.addEventListener(f.type === "toggle" || f.type === "select" ? "change" : "input", () => edited(i, form));
+    // renderPane fills in the values
+    input.addEventListener(f.type === "toggle" || f.type === "select" ? "change" : "input", () => edited(it.id, f, input));
     if (f.type === "toggle") { wrap.append(input, h("span", null, f.label)); }
     else wrap.append(h("span", null, f.label), input);
     form.append(wrap);
@@ -369,46 +549,62 @@ function buildForm(i, it, t) {
   // preview + actions
   frag.append(h("div", "pe-prev"));
   if (t.kind === "frame") frag.append(h("div", "pe-obs"));
+  const live = h("label", "pe-live");
+  const lcb = h("input"); lcb.type = "checkbox";
+  lcb.addEventListener("change", () => { liveTyping = lcb.checked; store.set("desk-live-typing", liveTyping); renderPanes(); });
+  live.append(lcb, h("span", null, "Live typing: update the screens as I type"));
   const bar = h("div", "pe-actions");
   const show = btn("Show", "pe-show btn-show", () => takeItem(i), "Show on the chosen screens (Space)");
-  const hide = btn("Hide", "btn-danger", () => op({ t: "hide", id: it.id }), "Take it off (Esc)");
+  const save = btn("Save", "pe-save", () => saveDraft(it.id), "Save your edits. If it is on air, the screens change now");
+  const undo = btn("Undo edits", "btn-ghost btn-small pe-undo", () => { drafts.discard(it.id); renderPanes(); renderRundown(); }, "Go back to the saved words");
+  const hide = btn("Hide", "btn-danger", () => op({ t: "hide", id: it.id }), "Take it off every screen (Esc)");
   const prev = btn("◀ Prev", "btn-ghost pe-step", () => step(i, -1), "Previous page (←)");
   const next = btn("Next ▶", "btn-ghost pe-step", () => step(i, 1), "Next page (→)");
   const del = btn("Delete", "btn-ghost btn-small pe-del", () => { if (confirm("Delete this item from the rundown?")) op({ t: "delete", id: it.id }); });
-  bar.append(show, hide, prev, h("span", "pe-page"), next, del);
+  bar.append(show, save, hide, prev, h("span", "pe-page"), next, del);
   frag.append(bar);
-  frag.append(h("p", "pe-hint", "Changes go on air as you type."));
+  // Undo sits below, so its coming and going never moves Hide or Next under the operator's finger.
+  const noteRow = h("div", "pe-note-row"); noteRow.append(h("p", "pe-hint pe-note-draft"), undo);
+  frag.append(noteRow, live);
   return frag;
 }
 
-function edited(i, form) {
-  const p = panes[i];
-  const it = state.items[p.id];
+const typing = new Map(); // item id -> timer (live typing)
+function edited(id, f, input) {
+  const it = state.items[id];
   if (!it) return;
-  const data = { ...it.data };
-  for (const el of form.querySelectorAll("[data-key]")) {
-    const f = TEMPLATE_BY_ID[it.template].fields.find((x) => x.key === el.dataset.key);
-    data[f.key] = f.type === "toggle" ? el.checked : f.type === "number" ? Number(el.value) : el.value;
-  }
-  p.dirty = true; p.data = data;
-  drawPreview($(`#pane-${i} .pe-prev`), { ...it, data });
-  clearTimeout(p.timer);
-  p.timer = setTimeout(async () => { await op({ t: "update", id: it.id, data }); p.dirty = false; }, 300);
+  const had = drafts.has(id);
+  drafts.edit(it, f.key, f.type === "toggle" ? input.checked : f.type === "number" ? Number(input.value) : input.value);
+  renderPanes();
+  if (had !== drafts.has(id)) renderRundown();
+  if (!liveTyping) return;
+  clearTimeout(typing.get(id));
+  typing.set(id, setTimeout(() => { if (liveTyping) saveDraft(id); }, 300));
 }
 
-async function flush(i) {
-  const p = panes[i];
-  if (p.dirty) { clearTimeout(p.timer); await op({ t: "update", id: p.id, data: p.data }); p.dirty = false; }
+/** Sends the unsaved edits. Returns false if they were refused; they then stay in the editor. */
+async function saveDraft(id) {
+  clearTimeout(typing.get(id));
+  const it = state.items[id];
+  if (!it || !drafts.has(id)) return true;
+  const data = drafts.toSave(it);
+  const r = await op({ t: "update", id, data });
+  if (r.t !== "ack") return false;
+  drafts.saved(id, data); // the new state arrives right behind this answer and redraws the desk
+  return true;
 }
-async function takeItem(i) {
-  const it = state.items[panes[i].id];
+/** Show from anywhere on the desk: saves this item's edits first, so what is shown is what the editor says. */
+async function show(id) {
+  const it = state.items[id];
   if (!it) return;
   if (!OUTPUTS.some((o) => it.targets[o])) { toast("Choose at least one screen under Send to.", "bad"); return; }
-  await flush(i);
-  const r = await op({ t: "take", id: it.id });
+  if (!(await saveDraft(id))) return;
+  const r = await op({ t: "take", id });
   if (r.t === "ack") toast(`Showing on ${targetText(it.targets)}.`, "ok");
 }
-async function step(i, dir) { await flush(i); const id = panes[i].id; if (id) op({ t: "step", id, dir }); }
+const takeItem = (i) => show(panes[i].id);
+// Turning the page never sends unsaved edits.
+function step(i, dir) { const id = panes[i].id; if (id) op({ t: "step", id, dir }); }
 
 // ---------------------------------------------------------------- speaker timer
 function renderTimerReadout() {
@@ -488,7 +684,7 @@ function renderLink() {
   if (it && (it.data.text || it.data.ref)) {
     verse.append(h("b", null, it.data.ref || "Scripture"), h("span", null, it.data.text.slice(0, 160) + (it.data.text.length > 160 ? "…" : "")));
     const acts = h("div", "link-acts");
-    acts.append(it.state === "on" ? btn("Hide", "btn-danger btn-small", () => op({ t: "hide", id: LINK_ITEM })) : btn("Show", "btn-small", () => op({ t: "take", id: LINK_ITEM })),
+    acts.append(it.state === "on" ? btn("Hide", "btn-danger btn-small", () => op({ t: "hide", id: LINK_ITEM })) : btn("Show", "btn-small", () => show(LINK_ITEM)),
       btn("Open in editor", "btn-ghost btn-small", () => openIn(active, LINK_ITEM)));
     verse.append(acts);
   } else verse.append(h("span", "pe-hint", "No Scripture from FreeShow yet. Show a verse in FreeShow's Bible drawer."));
@@ -558,6 +754,9 @@ document.addEventListener("keydown", (e) => {
 
 // ---------------------------------------------------------------- start
 $("#d-search").addEventListener("input", renderLibrary);
+$("#d-shown-find").addEventListener("input", renderShown);
+$("#d-shown-clear").addEventListener("click", () => { if (confirm("Clear the whole Shown before list on this device?")) { shown = []; store.set("desk-shown", shown); renderRundown(); } });
+for (const b of document.querySelectorAll("[data-rdtab]")) b.addEventListener("click", () => { rdTab = b.dataset.rdtab; renderRundown(); });
 $("#d-split").addEventListener("click", () => { split = !split; store.set("desk-split", split); if (!split) active = 0; renderPanes(); renderRundown(); });
 document.querySelectorAll(".pane").forEach((p, j) => p.addEventListener("pointerdown", () => { if (split && active !== j) { setActive(j); } }));
 $("#d-clear-all").addEventListener("click", () => { if (confirm("Take everything off every screen?")) op({ t: "clear", output: "all" }); });

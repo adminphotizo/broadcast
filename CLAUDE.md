@@ -12,6 +12,10 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
   The control WebSocket (`/control/ws`) needs sign-in, team membership and a same-origin `Origin`.
 - All on-air rules live in `site/assets/studio/core.js` (`applyOp`); the room and the desk both use it. Never
   bypass it. Screen pages must stay transparent for OBS (no colour scheme on the real screen page).
+- Screens and the link program get trimmed snapshots (`stateForScreen`, `stateForLink` in `core.js`): only graphics on
+  air, never who edited them. A new state field a screen or the link needs must be added there **and** in `normaliseState`.
+- Desk edits are drafts (`drafts.js`) until Save or Show. Nothing else, including Prev/Next, may send unsaved edits.
+- Room storage key `state_backup_2026` is the rundown from before the 2026 update. Never overwrite or delete it.
 - `preview_urls: false` stays in `wrangler.jsonc`. Never commit secrets (keys, tokens, PINs, `.dev.vars`).
 - On-air location is town and country only (Scarborough, United Kingdom). No street address or postcode.
 - Public-domain Bible text (KJV) only unless a licence is held. No children's photos by default.

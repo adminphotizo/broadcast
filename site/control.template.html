@@ -55,8 +55,18 @@
       <aside class="d-side">
         <section class="app-card" aria-labelledby="rd-title">
           <h2 class="card-title" id="rd-title">Rundown</h2>
+          <div class="rd-tabs" role="group" aria-label="Rundown or graphics shown before">
+            <button type="button" data-rdtab="rundown" aria-pressed="true">Rundown</button>
+            <button type="button" data-rdtab="shown" aria-pressed="false">Shown before<span id="rd-shown-n"></span></button>
+          </div>
           <ul class="d-rundown" id="d-rundown"></ul>
-          <p class="pe-hint">Keys: 1–9 open · Space show · Esc hide · ← → pages</p>
+          <p class="pe-hint" id="d-rd-keys">Drag ⠿ to reorder. Keys: 1–9 open · Space show · Esc hide · ← → pages</p>
+          <div class="d-shown-box" id="d-shown-box" hidden>
+            <label class="field"><span>Find a graphic shown before</span><input id="d-shown-find" type="search" autocomplete="off"></label>
+            <ul class="d-rundown" id="d-shown"></ul>
+            <p class="pe-hint">Graphics shown while Control was open, kept on this device only. Children's names and FreeShow Scripture are not kept.</p>
+            <button class="btn btn-ghost btn-small" type="button" id="d-shown-clear" hidden>Clear list</button>
+          </div>
         </section>
         <section class="app-card" aria-labelledby="tm-title">
           <h2 class="card-title" id="tm-title">Speaker timer</h2>

@@ -227,14 +227,32 @@ export function normaliseState(s) {
     if (!TEMPLATE_BY_ID[it?.template]) continue;
     items[id] = { ...it, data: cleanData(it.template, it.data), targets: cleanTargets(it.targets, TEMPLATE_BY_ID[it.template].targets) };
   }
-  const order = (Array.isArray(s.order) ? s.order : []).filter((id) => items[id]);
+  const order = [...new Set(Array.isArray(s.order) ? s.order : [])].filter((id) => items[id]);
   for (const id of Object.keys(items)) if (!order.includes(id)) order.push(id);
   // Rooms saved before camera frames existed have no camera settings: always merge the defaults.
   return { v: 1, items, order, timer: { ...base.timer, ...(s.timer || {}) }, link: cleanLink(s.link) };
 }
 
+// ------------------------------------------------------------------ what each connection receives
+// A screen link is a shared secret, so a screen only gets what it is showing: never the rest of the rundown, and
+// never who edited it. The link program gets its own version, because it also needs the camera and NDI settings.
+const PUBLIC_ITEM = ["id", "template", "data", "targets", "state", "slot", "takenAt", "pos"];
+function onAirOnly(state, wanted) {
+  const items = {};
+  const order = state.order.filter((id) => state.items[id]?.state === "on" && wanted(state.items[id]));
+  for (const id of order) {
+    items[id] = Object.fromEntries(PUBLIC_ITEM.filter((k) => state.items[id][k] !== undefined).map((k) => [k, state.items[id][k]]));
+    const { child, consent, ...data } = items[id].data; // notes for the desk, not for screens
+    items[id].data = data;
+  }
+  return { v: 1, items, order };
+}
+export const stateForScreen = (state, output) => ({ ...onAirOnly(state, (it) => it.targets[output]), timer: state.timer });
+export const stateForLink = (state) => ({ ...onAirOnly(state, () => true), link: state.link });
+
 // ------------------------------------------------------------------ the on-air rules (one reducer)
 const MAX_ITEMS = 120;
+const needsConsent = (data) => data.child === true && data.consent !== true;
 
 /**
  * Applies one operation from a control client. Returns { state, log } on success or { error }.
@@ -259,7 +277,11 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
       if (!it) return { error: "That item no longer exists." };
       if (op.data !== undefined) {
         const keepPage = op.data && "_page" in op.data ? op.data._page : it.data._page;
-        it.data = cleanData(it.template, { ...op.data, _page: keepPage });
+        const data = cleanData(it.template, { ...op.data, _page: keepPage });
+        if (it.state === "on" && needsConsent(data)) {
+          return { error: "This is marked as a child's name and is on air. Tick the consent box, or hide it first." };
+        }
+        it.data = data;
       }
       if (op.targets !== undefined) it.targets = cleanTargets(op.targets, it.targets);
       it.updatedBy = who;
@@ -267,7 +289,7 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
     }
     case "take": {
       if (!it) return { error: "That item no longer exists." };
-      if (it.data.child === true && it.data.consent !== true) {
+      if (needsConsent(it.data)) {
         return { error: "This is marked as a child's name. Tick the consent box before showing it." };
       }
       const max = SLOTS[it.slot]?.max ?? 1;
@@ -287,6 +309,14 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
     }
     case "hide": {
       if (!it) return { error: "That item no longer exists." };
+      if (op.output !== undefined) {
+        if (!OUTPUTS.includes(op.output)) return { error: "Unknown screen." };
+        if (it.state !== "on" || !it.targets[op.output]) return { state: s }; // not on that screen: nothing to do
+        // Still on elsewhere: untick this screen. Otherwise it goes off and keeps its screens for next time.
+        if (OUTPUTS.some((o) => o !== op.output && it.targets[o])) it.targets[op.output] = false; else it.state = "off";
+        it.updatedBy = who;
+        return { state: s, log: `took ${name(it)} off ${OUTPUT_NAMES[op.output]}` };
+      }
       it.state = "off";
       it.updatedBy = who;
       return { state: s, log: `hid ${name(it)}` };
@@ -306,8 +336,9 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
       return { state: s };
     }
     case "move": {
-      const ids = Array.isArray(op.order) ? op.order.filter((x) => s.items[x]) : [];
-      if (ids.length !== s.order.length) return { error: "Reorder doesn't match the rundown." };
+      // Exactly the same items, each once: a repeated id would push another item out of the rundown.
+      const ids = Array.isArray(op.order) ? op.order : [];
+      if (ids.length !== s.order.length || new Set(ids).size !== ids.length || !ids.every((x) => s.order.includes(x))) return { error: "Reorder doesn't match the rundown." };
       s.order = ids;
       return { state: s };
     }

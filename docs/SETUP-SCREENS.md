@@ -39,7 +39,13 @@ projector computer and press **F11** for full screen instead.
 - **Split editor**: two editors side by side, so OBS can show one graphic while FreeShow shows another.
   Click a side to make it active (gold outline); templates and rundown items open there.
 - **Show / Hide / Prev / Next**. Keys: **Space** show, **Esc** hide, **← →** pages, **1–9** open a rundown item.
-- Typing changes the graphic on air as you type.
+- **Editing**: your edits stay in the editor until you press **Save** or **Show**, so half-typed words never reach the
+  stream. The rundown marks items with unsaved changes. **Undo edits** goes back to the saved words. Tick
+  **Live typing** if you want the screens to change as you type (remembered on that device). **Send to** always acts at once.
+- **Reorder the rundown**: drag the ⠿ handle, or select it and press **↑** or **↓**. **Esc** cancels a drag.
+- **Take one graphic off one screen**: press **✕** next to it under that screen's preview. It stays on the other screens.
+- **Shown before** (next to Rundown): graphics that were on air while Control was open on that device. **Use again** opens
+  one in the editor; **Show now** puts it straight back on its screens. Children's names and FreeShow Scripture are not kept.
 - **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
 - A screen keeps its last picture if the internet drops, and reconnects by itself.
 
