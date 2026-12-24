@@ -60,6 +60,34 @@ projector computer and press **F11** for full screen instead.
 - **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
 - A screen keeps its last picture if the internet drops, and reconnects by itself.
 
+## Stings, moving logos and backgrounds
+
+These are the Broadcast Kit's videos, played from Control. They have no sound.
+
+- **Intro Sting** (#1001) and **Transition Sting** (#1002) play once over everything and come off by themselves.
+  Press **Show** to play one again. Only an emergency scroll stays in front of them.
+- **Corner Logo – 3D** (#704), **Corner Logo – Still** (#705) and **3D Lower Third** (#402) loop until you hide them.
+- **Motion Background** (#1301, dark #1302) fills the whole screen behind the other graphics. On OBS it covers the cameras.
+  On FreeShow it covers FreeShow's own slides, so use it only when the words come from Control.
+- The editor shows a still picture. The live previews at the top of Control show the video.
+- **Reduced motion** holds the looping videos still. Stings and YouTube still play.
+
+## YouTube video
+
+1. Add **YouTube Video – Full Screen** (#1901) or **Picture in Picture** (#1902) and paste the link.
+2. Check it in the live preview, then press **Show**. The owner must allow the video to play on other sites. If not, YouTube
+   shows an error on the screen, so test every video before the service.
+3. It is **muted** unless you tick **Sound on**. Other people's music can bring a copyright claim on the stream.
+   Previews in Control are always muted. With sound on, a normal web browser may refuse to start the video by itself; OBS should not.
+4. **Hide it before it ends**, or tick **Repeat**. YouTube shows its own end screen otherwise.
+5. Moving it, or changing its corner, size or border, doesn't restart it. Pressing **Show again**, changing the link, start time,
+   sound or repeat, or refreshing the screen does. OBS and FreeShow each play their own copy, a moment apart.
+
+## Saved copies (admins)
+
+**Control › Saved copies** can put back an earlier rundown. Clear all screens first. Nothing goes on air, and the rundown you
+replace is kept as **Before the last restore**. Screen, camera and timer settings stay as they are.
+
 ## Camera frames
 
 Frames (Templates › Camera frames) are branded panels with see-through windows. They go to **OBS**; your cameras sit

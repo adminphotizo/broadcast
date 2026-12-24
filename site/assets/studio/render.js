@@ -2,6 +2,7 @@
 // All text goes in with textContent, so nothing typed can become markup.
 import { TEMPLATE_BY_ID, pagesOf, pageIndex, timerView, fmtDur, zonedToUtc, ukClock, ukDate, layerOf } from "./core.js";
 import { frameGeometry, STAGE } from "./frames.js";
+import { youtubeId, youtubeSrc } from "./youtube.js";
 
 const h = (tag, cls, text) => {
   const n = document.createElement(tag);
@@ -26,15 +27,36 @@ export function wrapGraphic(item, ctx) {
 }
 // The safe margin draws graphics in from the edges. Camera frames must match the cameras, and full-screen graphics
 // fill the screen and already keep their words well inside it, so neither is touched.
-export const safeScale = (item, cfg) => (["frame", "fullscreen", "background"].includes(item.slot) ? 1 : 1 - (2 * (cfg?.safeArea || 0)) / 100);
+export const safeScale = (item, cfg) => (["frame", "fullscreen", "background", "transition"].includes(item.slot) ? 1 : 1 - (2 * (cfg?.safeArea || 0)) / 100);
 const move = (p, k = 1) => { const s = (p?.s ?? 1) * k; return p || s !== 1 ? `translate(${p?.x ?? 0}px, ${p?.y ?? 0}px) scale(${s})` : ""; };
 /** Puts a wrapped graphic and its parts where they belong on a screen. Never redraws it. */
 export function applyPlace(wrap, item, output, cfg) {
   wrap.style.transform = move(item.pos?.[output], safeScale(item, cfg));
   for (const el of wrap.querySelectorAll("[data-part]")) el.style.transform = move(item.parts?.[output]?.[el.dataset.part]);
+  // Picture in picture: corner, size and border are set here too, so changing them never restarts the video.
+  const pip = wrap.querySelector(".yt-pip");
+  if (pip) {
+    const d = item.data;
+    pip.className = `yt-pip corner-${d.corner}${d.border === "none" ? "" : " bordered"}`;
+    pip.style.width = `${Math.round((d.size / 100) * STAGE.w)}px`;
+  }
 }
 
-/** Builds the element for an item. ctx = { now(), output }. */
+/**
+ * A Broadcast Kit video. ctx.still (the editor, which redraws as you type) shows its poster picture instead.
+ * Always muted: the kit has no sound, and browsers only start muted videos by themselves.
+ */
+function kitMedia(t, ctx) {
+  const file = `/kit/media/PFGM-${t.media}`;
+  if (t.still || ctx.still) { const i = h("img", "kit-media"); i.src = t.still ? `${file}.png` : `${file}-poster.png`; i.alt = ""; return i; }
+  const v = h("video", "kit-media");
+  Object.assign(v, { muted: true, autoplay: true, playsInline: true, loop: !t.secs, preload: "auto", src: `${file}.webm` });
+  return v;
+}
+/** The stings' files, so a screen can fetch them before they are needed. */
+export const stingFiles = () => Object.values(TEMPLATE_BY_ID).filter((t) => t.secs).map((t) => `/kit/media/PFGM-${t.media}.webm`);
+
+/** Builds the element for an item. ctx = { now(), output, quiet: always mute (previews), still: pictures instead of videos }. */
 export function renderGraphic(item, ctx) {
   const t = TEMPLATE_BY_ID[item.template];
   const d = item.data || {};
@@ -156,13 +178,38 @@ export function renderGraphic(item, ctx) {
       if (d.date) label.append(h("span", "tk-date", ukDate(ctx.now())));
       const track = h("div", "tk-track");
       const run = h("div", "tk-run");
-      const textLine = (d.text || "").replace(/\s+/g, " ").trim();
-      run.append(h("span", null, textLine), h("span", "tk-gap", "•"), h("span", null, textLine), h("span", "tk-gap", "•"));
-      const speed = [0, 40, 60, 85, 115, 150][d.speed || 3]; // px per second
-      run.style.setProperty("--dur", `${Math.max(8, (textLine.length * 26 + 80) / speed)}s`);
+      run.dataset.text = (d.text || "").replace(/\s+/g, " ").trim();
+      run.dataset.speed = String(d.speed || 3); // fitAll fills the bar once it can be measured
       track.append(run);
       bar.append(label, track);
       root.append(bar);
+      break;
+    }
+    case "sting":
+    case "kitBg":
+      root.append(kitMedia(t, ctx));
+      break;
+    case "kitLogo":
+      root.classList.add(`corner-${d.corner}`);
+      root.append(kitMedia(t, ctx));
+      break;
+    case "kitLower":
+      root.append(kitMedia(t, ctx), part(h("div", "kl-name fit-line", d.name), "name"));
+      if (d.title) root.append(part(h("div", "kl-title fit-line", d.title), "title"));
+      break;
+    case "youtube": {
+      const box = h("div", t.pip ? "yt-pip" : "yt-full");
+      const src = youtubeSrc(d, ctx.quiet);
+      if (ctx.still) box.append(h("div", "yt-note", src ? `YouTube video ${youtubeId(d.url)}. It plays on the screens and in the live previews.` : "Paste a YouTube link"));
+      else if (src) {
+        const f = h("iframe", "yt-player");
+        f.title = "YouTube video";
+        f.allow = "autoplay; encrypted-media";
+        f.referrerPolicy = "strict-origin-when-cross-origin"; // YouTube won't play without one; the rest of the site sends none
+        f.src = src;
+        box.append(f);
+      }
+      root.append(box);
       break;
     }
     case "frame":
@@ -294,8 +341,23 @@ function renderFrame(root, item, t, d, page, pages, ctx) {
   }
 }
 
-/** Shrinks text marked .fit / .fit-line until it fits its box (text never overflows). */
+// A scroll's text, repeated until half of it is at least as wide as the bar. It then slides by exactly that half and
+// starts again, so the bar is always full and the join never shows.
+const SCROLL_SPEED = [0, 28, 42, 60, 80, 105]; // pixels a second
+function fillScroll(run) {
+  const text = run.dataset.text, bar = run.parentElement.clientWidth;
+  if (!text || !bar) { run.replaceChildren(); return; }
+  const lap = (n) => Array.from({ length: n }, () => [h("span", null, text), h("span", "tk-gap", "•")]).flat();
+  run.replaceChildren(...lap(2));
+  const one = run.offsetWidth / 2;
+  const n = Math.max(1, Math.ceil(bar / one));
+  if (n > 1) run.replaceChildren(...lap(2 * n));
+  run.style.setProperty("--dur", `${(n * one) / SCROLL_SPEED[run.dataset.speed]}s`);
+}
+
+/** Fills the scrolls, and shrinks text marked .fit / .fit-line until it fits its box (text never overflows). */
 export function fitAll(root) {
+  for (const run of root.querySelectorAll(".tk-run")) fillScroll(run);
   for (const el of root.querySelectorAll(".fit, .fit-line")) {
     el.style.fontSize = "";
     let size = parseFloat(getComputedStyle(el).fontSize) || 40;
@@ -372,5 +434,11 @@ export function visibleFor(state, output) {
 }
 
 /** A fingerprint so screens only redraw an item when its words or look changed. Position, parts and layer are left out
- *  on purpose: moving a graphic must not replay its entrance or restart its video. */
-export const itemKey = (it) => JSON.stringify([it.template, it.data, it.slot]);
+ *  on purpose: moving a graphic must not replay its entrance or restart its video. A sting or a YouTube video also
+ *  starts again when it is shown again; a video ignores changes that don't need a new player. */
+export function itemKey(it) {
+  const kind = TEMPLATE_BY_ID[it.template]?.kind;
+  if (kind === "youtube") return JSON.stringify([it.template, youtubeSrc(it.data), it.takenAt]);
+  if (kind === "sting") return JSON.stringify([it.template, it.takenAt]);
+  return JSON.stringify([it.template, it.data, it.slot]);
+}

@@ -7,6 +7,7 @@ const BY_KIND = {
   verseFull: P({ ref: "Reference", text: "Verse text", page: "Page number" }),
   sermon: P({ series: "Series", title: "Title", speaker: "Speaker" }),
   strap: P({ name: "Name", title: "Title" }),
+  kitLower: P({ name: "Name", title: "Title" }),
   card: P({ kicker: "Kicker", heading: "Heading", body: "Details", meta: "When and where" }),
   countdown: P({ logo: "Logo", heading: "Heading", time: "Time" }),
   stageTimer: P({ label: "Label", time: "Time", bar: "Bar", foot: "Bottom line" }),

@@ -3,6 +3,7 @@
 
 import { FRAMES, frameFields, frameSample, cleanLink, LINK_DEFAULTS, camPlan as framesCamPlan } from "./frames.js";
 import { partsOf } from "./parts.js";
+import { youtubeId } from "./youtube.js";
 
 export const OUTPUTS = ["obs", "freeshow", "stage"];
 export const OUTPUT_NAMES = { obs: "OBS", freeshow: "FreeShow", stage: "Stage" };
@@ -12,11 +13,12 @@ export const TZ = "Europe/London";
 export const SLOTS = {
   background: { z: 0, max: 1 }, frame: { z: 10, max: 1 }, fullscreen: { z: 20, max: 1 }, lower: { z: 30, max: 1 },
   banner: { z: 40, max: 2 }, ticker: { z: 45, max: 1 }, badge: { z: 50, max: 3 }, watermark: { z: 55, max: 1 },
+  transition: { z: 995, max: 1 }, // stings: over everything, however it was ordered, except an emergency scroll
 };
 
 export const CATEGORIES = {
   1: "Worship", 2: "Scripture", 3: "Sermon", 4: "Names", 5: "Announcements", 6: "Camera frames", 7: "Live graphics",
-  8: "Countdowns", 14: "Special", 17: "Speaker timers", 18: "Announcement scrolls",
+  8: "Countdowns", 10: "Stings", 13: "Moving backgrounds", 14: "Special", 17: "Speaker timers", 18: "Announcement scrolls", 19: "YouTube video",
 };
 
 const T = (o) => o; // readability
@@ -27,6 +29,18 @@ const num = (key, label, min, max, extra = {}) => ({ key, label, type: "number",
 const tog = (key, label, extra = {}) => ({ key, label, type: "toggle", ...extra });
 const when = (key, label, extra = {}) => ({ key, label, type: "datetime", ...extra });
 const ON_OBS = { obs: true, freeshow: false, stage: false };
+const ON_FREESHOW = { obs: false, freeshow: true, stage: false };
+const ON_BOTH = { obs: true, freeshow: true, stage: false };
+const CORNERS = ["top-right", "top-left", "bottom-right", "bottom-left"];
+const STING_HELP = "Plays once, then comes off by itself. Press Show again to replay it.";
+const BG_HELP = "Fills the whole screen behind the other graphics. On OBS it covers the cameras; on FreeShow it covers FreeShow's own slides.";
+const youtubeFields = (...more) => [
+  text("url", "YouTube link", 300, { placeholder: "https://www.youtube.com/watch?v=…", help: "A watch, youtu.be, Shorts or Live link. The owner must allow it to play on other sites." }),
+  text("start", "Start at (optional)", 8, { placeholder: "1:30", help: "Minutes:seconds. Empty: the link's own time, or the beginning." }),
+  ...more,
+  tog("sound", "Sound on (other people's music can bring a copyright claim on the stream)", { def: false }),
+  tog("loop", "Repeat when it ends (otherwise hide it before the end, or YouTube shows its own end screen)", { def: false }),
+];
 
 const SCROLLS = [
   ["general", "General", 1801, "Announcements"], ["info", "Church info", 1802, "Church information"],
@@ -62,6 +76,10 @@ export const TEMPLATES = [
       sel("align", "Position", ["left", "centre", "right"], { def: "left" }),
       tog("child", "This person is a child", { def: false }), tog("consent", "Parent or guardian consent given", { def: false })],
     sample: { name: "Pastor's name", title: "Senior Pastor", dept: "", align: "left", child: false, consent: false } }),
+  T({ id: "lower_third_3d", num: 402, cat: 4, name: "3D Lower Third", kind: "kitLower", media: "Lower-Third-3D", slot: "lower", targets: ON_OBS,
+    fields: [text("name", "Name", 60), text("title", "Title", 80),
+      tog("child", "This person is a child", { def: false }), tog("consent", "Parent or guardian consent given", { def: false })],
+    sample: { name: "Pastor's name", title: "Senior Pastor", child: false, consent: false } }),
   T({ id: "announcement", num: 501, cat: 5, name: "Announcement Card", kind: "card", slot: "fullscreen",
     targets: { obs: true, freeshow: true, stage: false },
     fields: [text("kicker", "Kicker", 40), text("heading", "Heading", 80), area("body", "Details", 400), text("when", "When", 60), text("where", "Where", 60)],
@@ -75,12 +93,21 @@ export const TEMPLATES = [
   T({ id: "copyright", num: 703, cat: 7, name: "Copyright Bar", kind: "copyright", slot: "banner", targets: ON_OBS,
     fields: [text("song", "Song", 80), text("writers", "Writers", 120), text("copy", "© line", 120), text("ccliSong", "CCLI song number", 12), text("ccliLicence", "CCLI licence number", 12)],
     sample: { song: "Amazing Grace", writers: "John Newton", copy: "Public domain", ccliSong: "", ccliLicence: "" } }),
+  T({ id: "logo_3d", num: 704, cat: 7, name: "Corner Logo – 3D", kind: "kitLogo", media: "Corner-Logo-3D", slot: "watermark", targets: ON_OBS,
+    fields: [sel("corner", "Corner", CORNERS, { def: "top-right" })], sample: { corner: "top-right" } }),
+  T({ id: "logo_glow", num: 705, cat: 7, name: "Corner Logo – Still", kind: "kitLogo", media: "Corner-Logo", still: true, slot: "watermark", targets: ON_OBS,
+    fields: [sel("corner", "Corner", CORNERS, { def: "top-right" })], sample: { corner: "top-right" } }),
   T({ id: "service_countdown", num: 801, cat: 8, name: "Service Countdown", kind: "countdown", slot: "fullscreen",
     targets: { obs: true, freeshow: true, stage: false },
     fields: [text("heading", "Heading", 60), when("at", "Starts at (UK time)"), text("after", "Message when it starts", 60)],
     sample: { heading: "Service starts in", at: "", after: "Welcome! We're starting now" } }),
   T({ id: "timer_corner", num: 802, cat: 8, name: "Speaker Time Countdown – Corner", kind: "timerCorner", slot: "badge", targets: ON_OBS,
     fields: [], sample: {} }),
+  // Broadcast Kit videos (kit/media). secs: how long a sting runs; it is taken off when it ends.
+  T({ id: "sting_intro", num: 1001, cat: 10, name: "Intro Sting", kind: "sting", media: "Intro-Sting", secs: 7, slot: "transition", targets: ON_BOTH, note: STING_HELP, fields: [], sample: {} }),
+  T({ id: "sting_transition", num: 1002, cat: 10, name: "Transition Sting", kind: "sting", media: "Transition-Sting", secs: 2.5, slot: "transition", targets: ON_OBS, note: STING_HELP, fields: [], sample: {} }),
+  T({ id: "bg_motion", num: 1301, cat: 13, name: "Motion Background", kind: "kitBg", media: "Motion-Background", slot: "background", targets: ON_FREESHOW, note: BG_HELP, fields: [], sample: {} }),
+  T({ id: "bg_motion_dark", num: 1302, cat: 13, name: "Motion Background – Dark", kind: "kitBg", media: "Motion-Background-Dark", slot: "background", targets: ON_FREESHOW, note: BG_HELP, fields: [], sample: {} }),
   T({ id: "ticker", num: 1401, cat: 14, name: "Scrolling News Ticker", kind: "ticker", slot: "ticker", targets: ON_OBS,
     fields: [text("label", "Label", 24, { def: "News" }), area("text", "Ticker text", 600), num("speed", "Speed", 1, 5, { def: 3 })],
     sample: { label: "News", text: "Welcome to Photizo Fire Global Ministries • Sundays 11:00 in Scarborough and online • Reaching every nation", speed: 3 } }),
@@ -93,6 +120,11 @@ export const TEMPLATES = [
       ...(key === "daily" ? [tog("date", "Show today's date", { def: true })] : [])],
     sample: { label: def, text: key === "emergency" ? "Please follow the stewards' directions." : "Type the announcement here.", speed: key === "emergency" ? 2 : 3, ...(key === "daily" ? { date: true } : {}) },
   })),
+  T({ id: "youtube_full", num: 1901, cat: 19, name: "YouTube Video – Full Screen", kind: "youtube", slot: "fullscreen", targets: ON_BOTH,
+    fields: youtubeFields(), sample: { url: "", start: "", sound: false, loop: false } }),
+  T({ id: "youtube_pip", num: 1902, cat: 19, name: "YouTube Video – Picture in Picture", kind: "youtube", pip: true, slot: "banner", targets: ON_OBS,
+    fields: youtubeFields(sel("corner", "Corner", CORNERS, { def: "bottom-right" }), num("size", "Size (% of the screen's width)", 15, 60, { def: 32 }), sel("border", "Border", ["gold", "none"], { def: "gold" })),
+    sample: { url: "", start: "", sound: false, loop: false, corner: "bottom-right", size: 32, border: "gold" } }),
   // Category 6: the 17 camera frames (geometry in frames.js). They go to OBS by default; OBS carries the cameras.
   ...FRAMES.map((f) => T({ id: `frame_${f.id}`, num: f.num, cat: 6, name: f.name, kind: "frame", frame: f.id, slot: "frame", targets: ON_OBS,
     fields: frameFields(f), sample: frameSample(f) })),
@@ -334,12 +366,19 @@ export function stateForLink(state) {
 // ------------------------------------------------------------------ the on-air rules (one reducer)
 const MAX_ITEMS = 120;
 const needsConsent = (data) => data.child === true && data.consent !== true;
+const needsLink = (it, data) => TEMPLATE_BY_ID[it.template].kind === "youtube" && !youtubeId(data.url);
+
+// A sting plays once. Left on air it would play again on any screen that reloads, so the room hides it when it ends.
+const STING_SPARE_MS = 1000; // for a screen that starts the video a little late
+export const stingMs = (it) => (TEMPLATE_BY_ID[it.template]?.secs || 0) * 1000;
+/** Stings on air: [{ id, at }], at = when to take each one off. */
+export const stingsDue = (state) => Object.values(state.items).filter((it) => it.state === "on" && stingMs(it)).map((it) => ({ id: it.id, at: it.takenAt + stingMs(it) + STING_SPARE_MS }));
 
 /**
  * Applies one operation from a control client. Returns { state, log } on success or { error }.
  * The state passed in is never mutated.
  */
-export function applyOp(state0, op, { who = "someone", now = Date.now(), newId = () => crypto.randomUUID() } = {}) {
+export function applyOp(state0, op, { who = "someone", now = Date.now(), newId = () => crypto.randomUUID(), saved } = {}) {
   const s = structuredClone(state0);
   const it = op && typeof op.id === "string" ? s.items[op.id] : null;
   const name = (x) => `${TEMPLATE_BY_ID[x.template]?.name || x.template}`;
@@ -362,6 +401,7 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
         if (it.state === "on" && needsConsent(data)) {
           return { error: "This is marked as a child's name and is on air. Tick the consent box, or hide it first." };
         }
+        if (it.state === "on" && needsLink(it, data)) return { error: "That isn't a YouTube link, and this video is on air. Fix the link, or hide it first." };
         it.data = data;
       }
       if (op.targets !== undefined) it.targets = cleanTargets(op.targets, it.targets);
@@ -373,6 +413,7 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
       if (needsConsent(it.data)) {
         return { error: "This is marked as a child's name. Tick the consent box before showing it." };
       }
+      if (needsLink(it, it.data)) return { error: "Paste a YouTube link before showing it." };
       const max = SLOTS[it.slot]?.max ?? 1;
       for (const o of OUTPUTS) {
         if (!it.targets[o]) continue;
@@ -489,6 +530,17 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
         }
       }
       return { state: s, log: target === "all" ? `cleared every screen (${n})` : `cleared ${OUTPUT_NAMES[target]} (${n})` };
+    }
+    case "restore": {
+      // Puts back a saved copy of the rundown. The copy (`saved`) only ever comes from the room's own storage: sent by
+      // a desk, this does nothing. Screen, camera and timer settings stay as they are now, and nothing goes on air.
+      if (!saved) return { error: "There is no saved copy to put back." };
+      if (Object.values(s.items).some((x) => x.state === "on")) return { error: "Something is on air. Clear all screens first, then restore." };
+      const old = normaliseState(saved);
+      for (const x of Object.values(old.items)) { x.state = x.state === "on" ? "off" : x.state; delete x.live; }
+      s.items = old.items;
+      s.order = old.order;
+      return { state: s, log: `restored a saved rundown (${s.order.length} items)` };
     }
     case "timer":
       return timerOp(s, op, now, who);

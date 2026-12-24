@@ -16,7 +16,8 @@ const PUBLIC_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-s
 const KIT_CSP = PUBLIC_CSP.replace("font-src 'self'", "font-src 'self'; media-src 'self'");
 const CONTROL_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // Screens may be framed only by our own control page (its live previews).
-const DISPLAY_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+// They play the kit's videos, and may frame only YouTube's privacy-enhanced player.
+const DISPLAY_CSP = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; frame-src https://www.youtube-nocookie.com; style-src 'self'; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 const LOGOUT = "/cdn-cgi/access/logout";
 
 function withHeaders(res, extra) {
@@ -107,7 +108,7 @@ async function controlApi(request, env, user, path) {
   const method = request.method;
   if (method !== "GET") {
     if (!sameOrigin(request)) return json({ error: "Cross-site request refused." }, 403);
-    if (user.role !== "admin") return json({ error: "Only admins can change the team." }, 403);
+    if (user.role !== "admin") return json({ error: "Only admins can do that." }, 403);
   }
   if (path === "/control/api/me" && method === "GET") return json({ email: user.email, role: user.role });
   if (path === "/control/api/team" && method === "GET") return json({ members: await dir.list(), canManage: user.role === "admin", roles: ROLES });
@@ -131,6 +132,13 @@ async function controlApi(request, env, user, path) {
     if (user.role !== "admin") return json({ error: "Only admins can manage the link token." }, 403);
     if (method === "POST") return json({ token: await room(env).createLinkToken(user.email) }); // shown once
     if (method === "DELETE") { await room(env).revokeLinkToken(user.email); return json({ ok: true }); }
+  }
+  // Saved copies of the rundown. Restoring one is for admins (every change here is, see the top of this function).
+  if (path === "/control/api/backups" && method === "GET") return json({ backups: await room(env).backups(), canRestore: user.role === "admin" });
+  const back = /^\/control\/api\/backups\/([a-z0-9]+)\/restore$/.exec(path);
+  if (back && method === "POST") {
+    const r = await room(env).restoreBackup(back[1], user.email);
+    return json(r, r.ok ? 200 : 400);
   }
   if (path === "/control/api/activity" && method === "GET") return json({ entries: await room(env).activity() });
   if (path === "/control/api/team" && method === "POST") {

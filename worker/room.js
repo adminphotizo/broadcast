@@ -3,11 +3,13 @@
 // reducer in core.js, saved, and sent out: desks get everything, screens and the link program only what they need.
 // Screens can only listen.
 import { DurableObject } from "cloudflare:workers";
-import { applyOp, applyLinkScripture, emptyState, normaliseState, stateForScreen, stateForLink, cleanDrag, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
+import { applyOp, applyLinkScripture, emptyState, normaliseState, stingsDue, stateForScreen, stateForLink, cleanDrag, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const WATCHDOG_MS = 10_000;
 const BACKUP = "state_backup_2026"; // the rundown as it was before the 2026 update, copied once and never overwritten
+const BACKUP_MEDIA = "state_backup_before_media"; // { at, state }: before stings, kit videos and YouTube; also copied once
+const BACKUP_UNDO = "state_backup_undo"; // { at, state }: the rundown a restore replaced, so a restore can be undone
 
 const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const MAX_MSG = 64 * 1024;
@@ -25,6 +27,7 @@ export class OverlayRoom extends DurableObject {
       this.linkToken = (await ctx.storage.get("linkToken")) || null;
       const saved = await ctx.storage.get("state");
       if (saved && !(await ctx.storage.get(BACKUP))) await ctx.storage.put(BACKUP, saved);
+      if (saved && !(await ctx.storage.get(BACKUP_MEDIA))) await ctx.storage.put(BACKUP_MEDIA, { at: Date.now(), state: saved });
       this.state = normaliseState(saved);
       this.keys = (await ctx.storage.get("keys")) || null;
       this.log = (await ctx.storage.get("log")) || [];
@@ -51,6 +54,28 @@ export class OverlayRoom extends DurableObject {
   }
   async activity() { return this.log.slice(-60).reverse(); }
 
+  // ---------------------------------------------------------------- saved copies of the rundown
+  async #copies() {
+    const [first, media, undo] = await Promise.all([BACKUP, BACKUP_MEDIA, BACKUP_UNDO].map((k) => this.ctx.storage.get(k)));
+    return { undo, media, first: first && { at: 0, state: first } };
+  }
+  async backups() {
+    return Object.entries(await this.#copies()).filter(([, c]) => c).map(([name, c]) => ({ name, at: c.at, count: normaliseState(c.state).order.length }));
+  }
+  async restoreBackup(name, who) {
+    const copies = await this.#copies();
+    const copy = Object.hasOwn(copies, name) ? copies[name] : null;
+    const before = this.state;
+    const res = applyOp(before, { t: "restore" }, { who, saved: copy?.state });
+    if (res.error) return { ok: false, error: res.error };
+    this.state = res.state;
+    // Both together, so there is never a restored rundown without the way back.
+    await this.ctx.storage.put({ [BACKUP_UNDO]: { at: Date.now(), state: before }, state: this.state });
+    this.note(who, res.log);
+    this.broadcast();
+    return { ok: true, count: this.state.order.length };
+  }
+
   // ---------------------------------------------------------------- link program token
   async linkTokenInfo() { return this.linkToken ? { exists: true, createdAt: this.linkToken.createdAt, by: this.linkToken.by } : { exists: false }; }
   async createLinkToken(who) {
@@ -72,6 +97,19 @@ export class OverlayRoom extends DurableObject {
     return (await sha256(token)) === this.linkToken.hash;
   }
 
+  // Takes stings off when they have played, and returns when the next one ends.
+  async endStings() {
+    const over = stingsDue(this.state).filter((x) => x.at <= Date.now());
+    for (const { id } of over) {
+      const r = applyOp(this.state, { t: "hide", id }, { who: "Auto" });
+      if (r.error) continue;
+      this.state = r.state;
+      this.note("Auto", r.log);
+    }
+    if (over.length) { await this.ctx.storage.put("state", this.state); this.broadcast(); }
+    return stingsDue(this.state).map((x) => x.at);
+  }
+
   // Watchdog: if the link program goes quiet, Scripture from FreeShow comes off within 10 s.
   async alarm() {
     const it = this.state.items[LINK_ITEM];
@@ -83,7 +121,9 @@ export class OverlayRoom extends DurableObject {
       this.note("FreeShow link", "went quiet: Scripture taken off");
       this.broadcast();
     }
-    if (this.ctx.getWebSockets("link").length || this.state.items[LINK_ITEM]?.state === "on") await this.ctx.storage.setAlarm(Date.now() + 3000);
+    const next = await this.endStings();
+    if (this.ctx.getWebSockets("link").length || this.state.items[LINK_ITEM]?.state === "on") next.push(Date.now() + 3000);
+    if (next.length) await this.ctx.storage.setAlarm(Math.min(...next));
   }
   sendLinkStatus() {
     const msg = JSON.stringify({ t: "linkstatus", ...this.linkStatus });
@@ -142,6 +182,11 @@ export class OverlayRoom extends DurableObject {
     this.state = res.state;
     await this.ctx.storage.put("state", this.state);
     if (res.log) this.note(meta.who, res.log);
+    const ends = stingsDue(this.state).map((x) => x.at);
+    if (ends.length) { // never later than an alarm the link watchdog has already set
+      const set = await this.ctx.storage.getAlarm();
+      await this.ctx.storage.setAlarm(Math.min(...ends, set ?? Infinity));
+    }
     ws.send(JSON.stringify({ t: "ack", ref: msg.ref, id: res.id }));
     this.broadcast();
   }

@@ -92,7 +92,7 @@ const summary = (it) => {
     const head = d.title || d.ref || "";
     return `${head}${pages.length > 1 ? ` · ${pageIndex(it) + 1}/${pages.length}` : ""}`;
   }
-  return d.name || d.title || d.heading || d.label || d.text || d.song || "";
+  return d.name || d.title || d.heading || d.label || d.text || d.song || d.url || "";
 };
 /** Redraws a list without losing the keyboard focus or the scroll position. Buttons to keep are marked data-focus. */
 function redraw(el, nodes) {
@@ -546,7 +546,7 @@ function drawPreview(box, it, place) {
   const cfg = state.outputs[pick], outline = place.outline();
   box.className = `pe-prev prev-${pick}`;
   const inner = h("div", "pe-prev-stage");
-  const draw = (x) => { const w = wrapGraphic({ ...x, data: filledData(x, state.settings), state: "on" }, { now, output: pick }); inner.append(w); return w; };
+  const draw = (x) => { const w = wrapGraphic({ ...x, data: filledData(x, state.settings), state: "on" }, { now, output: pick, still: true }); inner.append(w); return w; };
   // While moving, what else is on that screen shows faintly behind, to place this one around it.
   const others = place.isOpen() ? visibleFor(state, pick).filter((x) => x.id !== it.id) : [];
   const drawn = others.map((x) => { const w = draw(x); w.classList.add("ghost"); return [w, x]; });
@@ -619,9 +619,11 @@ function buildForm(i, it, t) {
     input.addEventListener(f.type === "toggle" || f.type === "select" ? "change" : "input", () => edited(it.id, f, input));
     if (f.type === "toggle") { wrap.append(input, h("span", null, f.label)); }
     else wrap.append(h("span", null, f.label), input);
+    if (f.placeholder) input.placeholder = f.placeholder;
+    if (f.help) wrap.append(h("small", "pe-hint", f.help));
     form.append(wrap);
   }
-  if (!t.fields.length) form.append(h("p", "pe-note", t.kind === "timerCorner" ? "Shows the shared speaker timer. Set it in the Speaker timer panel." : "No settings."));
+  if (!t.fields.length) form.append(h("p", "pe-note", t.kind === "timerCorner" ? "Shows the shared speaker timer. Set it in the Speaker timer panel." : t.note || "No settings."));
   if (t.kind === "stageTimer") form.append(h("p", "pe-note", "The stage screen shows the speaker timer by itself whenever it is set. Use this to add a “Next” line."));
   frag.append(form);
 
@@ -817,6 +819,30 @@ async function setupLinkToken() {
   box.append(acts, out);
 }
 
+// ---------------------------------------------------------------- saved copies of the rundown (admins)
+const COPY_NAMES = { undo: "Before the last restore", media: "Before stings and video were added", first: "Before the 2026 update" };
+async function setupBackups() {
+  const ul = $("#d-copies");
+  let data;
+  try { data = await (await fetch("/control/api/backups", { headers: { Accept: "application/json" } })).json(); } catch { data = null; }
+  $("#d-copies-card").hidden = !data?.canRestore;
+  if (!data?.canRestore) return;
+  redraw(ul, data.backups.length ? data.backups.map((b) => {
+    const li = h("li", "link-row"), info = h("div", "link-info"), name = COPY_NAMES[b.name] || b.name;
+    info.append(h("b", null, name), h("span", "pe-hint", `${b.count} item${b.count === 1 ? "" : "s"}${b.at ? ` · saved ${whenFmt.format(b.at)}` : ""}`));
+    const go = btn("Restore", "btn-ghost btn-small", async () => {
+      if (!confirm(`Replace the whole rundown (${state.order.length} items) with this copy (${b.count} items)?\n\nNothing goes on air. The rundown you have now is kept as “${COPY_NAMES.undo}”.`)) return;
+      let r;
+      try { r = await (await fetch(`/control/api/backups/${b.name}/restore`, { method: "POST" })).json(); } catch { r = { error: "Couldn't reach the server." }; }
+      toast(r.ok ? `Restored ${r.count} items.` : r.error || "Couldn't restore it.", r.ok ? "ok" : "bad");
+      setupBackups();
+    });
+    go.setAttribute("aria-label", `Restore the copy: ${name}`); go.dataset.focus = b.name;
+    li.append(info, go);
+    return li;
+  }) : [h("li", "pe-hint", "No saved copies yet.")]);
+}
+
 // ---------------------------------------------------------------- activity
 function renderLog(entries) {
   const ol = $("#d-log");
@@ -851,5 +877,6 @@ renderLibrary();
 renderPanes();
 setupScreens();
 setupLinkToken();
+setupBackups();
 connect();
 setInterval(() => { renderTimerReadout(); document.querySelectorAll(".pe-prev").forEach((b) => tickAll(b, state.timer, now())); }, 250);

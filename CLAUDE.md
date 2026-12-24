@@ -21,6 +21,13 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
 - `drag` messages are shown, never saved; letting go sends one `place`. An emergency scroll is always in front (`layerOf`).
 - Only FreeShow may have a solid background. OBS must stay see-through.
 - Room storage key `state_backup_2026` is the rundown from before the 2026 update. Never overwrite or delete it.
+- Room storage key `state_backup_before_media` is the same kind of copy, from before stings, kit videos and YouTube. An older
+  version of the site deletes rundown items whose template it doesn't know: before going back to one, an admin restores
+  that copy (Control › Saved copies) or deletes those items. Restoring goes through `applyOp`, with a copy only the room can supply.
+- Previews (`?preview`) are real screen pages: video there is always muted. YouTube plays only through
+  `youtube-nocookie.com`, only from the id in `youtube.js`, on screens only (`DISPLAY_CSP`), and only its player gets a referrer.
+- `itemKey` decides what restarts a video. Stings (`secs` in `core.js`) are taken off by the room when they end, and a screen never
+  starts one late, so a page that reloads can't replay it.
 - `preview_urls: false` stays in `wrangler.jsonc`. Never commit secrets (keys, tokens, PINs, `.dev.vars`).
 - On-air location is town and country only (Scarborough, United Kingdom). No street address or postcode.
 - Public-domain Bible text (KJV) only unless a licence is held. No children's photos by default.
