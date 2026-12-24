@@ -15,6 +15,11 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
 - Screens and the link program get trimmed snapshots (`stateForScreen`, `stateForLink` in `core.js`): only graphics on
   air, never who edited them. A new state field a screen or the link needs must be added there **and** in `normaliseState`.
 - Desk edits are drafts (`drafts.js`) until Save or Show. Nothing else, including Prev/Next, may send unsaved edits.
+- A graphic's position goes on the `.place` wrapper (`render.js`), never on `.g`, and `pos`/`parts`/`layer` stay out of
+  `itemKey`: moving must not redraw. The wrapper scales about 960,540, the same as `placed()` in `frames.js`, or cameras
+  and frame windows drift apart. Frames have no movable parts, no safe margin and no live drag, for the same reason.
+- `drag` messages are shown, never saved; letting go sends one `place`. An emergency scroll is always in front (`layerOf`).
+- Only FreeShow may have a solid background. OBS must stay see-through.
 - Room storage key `state_backup_2026` is the rundown from before the 2026 update. Never overwrite or delete it.
 - `preview_urls: false` stays in `wrangler.jsonc`. Never commit secrets (keys, tokens, PINs, `.dev.vars`).
 - On-air location is town and country only (Scarborough, United Kingdom). No street address or postcode.

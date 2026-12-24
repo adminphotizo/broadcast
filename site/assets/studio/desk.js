@@ -1,9 +1,10 @@
 // The graphics desk on /control: screens, template library, split editor with Send-to switches, rundown, speaker timer.
-import { LINK_ITEM, TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState } from "./core.js";
-import { renderGraphic, fitAll, tickAll, visibleFor } from "./render.js";
+import { LINK_ITEM, TEMPLATES, TEMPLATE_BY_ID, CATEGORIES, OUTPUTS, OUTPUT_NAMES, pagesOf, pageIndex, timerView, fmtDur, ukClock, normaliseState, emptyState, filledData, canBeSolid } from "./core.js";
+import { wrapGraphic, applyPlace, fitAll, tickAll, visibleFor } from "./render.js";
 import { frameGeometry, placed, LINK_DEFAULTS } from "./frames.js";
 import { Drafts } from "./drafts.js";
-import { shownKey, recordShown, cleanShown } from "./shown.js";
+import { shownKey, recordShown, cleanShown, shownPlace } from "./shown.js";
+import { placePanel } from "./place.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -15,13 +16,14 @@ let offset = 0;
 const now = () => Date.now() + offset;
 let ws = null, ref = 0, tries = 0;
 const waiting = new Map();
-const panes = [{ id: null, rendered: null }, { id: null, rendered: null }];
+const panes = [{ id: null, rendered: null, place: null }, { id: null, rendered: null, place: null }];
 const drafts = new Drafts();
 let liveTyping = store.get("desk-live-typing", false) === true;
 let shown = cleanShown(store.get("desk-shown", []));
 let rdTab = "rundown"; // or "shown"
 let active = 0;
 let split = store.get("desk-split", false);
+let moveOpen = store.get("desk-move-open", false) === true;
 panes[0].id = store.get("desk-pane0", null);
 panes[1].id = store.get("desk-pane1", null);
 
@@ -34,6 +36,7 @@ function connect() {
   ws.onmessage = (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); if (m.linkstatus) linkStatus = m.linkstatus; onState(); renderAll(); if (m.log) renderLog(m.log); }
+    else if (m.t === "drag") { for (const p of panes) if (p.id === m.id) p.place?.remote(m); }
     else if (m.t === "linkstatus") { linkStatus = m; renderLink(); }
     else if (m.t === "ack" || m.t === "error") {
       const w = waiting.get(m.ref); waiting.delete(m.ref);
@@ -107,7 +110,8 @@ function renderAll() {
   const air = $("#d-onair");
   air.textContent = onAir ? "On air" : "Nothing on air";
   air.className = `pill ${onAir ? "pill-live" : ""}`;
-  for (const o of OUTPUTS) $(`#scr-${o}`)?.classList.toggle("on-air", visibleFor(state, o).length > 0 || (o === "stage" && state.timer.mode !== "idle"));
+  renderScreenSettings();
+  for (const o of OUTPUTS) $(`#scr-${o}`)?.classList.toggle("on-air", visibleFor(state, o).length > 0 || (o === "stage" && state.outputs.stage.enabled && state.timer.mode !== "idle"));
   renderScreenLists();
   renderRundown();
   renderPanes();
@@ -121,6 +125,7 @@ function renderScreenLists() {
   for (const o of OUTPUTS) {
     const ul = $(`#scr-${o} .scr-list`);
     if (!ul) continue;
+    if (!state.outputs[o].enabled) { redraw(ul, [h("li", "scr-row scr-off-note", `${OUTPUT_NAMES[o]} is switched off. Nothing shows there.`)]); continue; }
     const rows = visibleFor(state, o).reverse().map((it) => {
       const name = TEMPLATE_BY_ID[it.template].name;
       const li = h("li", "scr-row");
@@ -135,6 +140,41 @@ function renderScreenLists() {
     });
     if (o === "stage" && state.timer.mode !== "idle" && !visibleFor(state, o).some((it) => it.slot === "fullscreen")) rows.push(h("li", "scr-row scr-note", "Speaker timer (clear it in the Speaker timer panel)"));
     redraw(ul, rows.length ? rows : [h("li", "scr-row scr-note", `Nothing on ${OUTPUT_NAMES[o]}`)]);
+  }
+}
+// Each screen's own settings: on or off, background, safe margin, reduced motion.
+const SAFE_MARGINS = [0, 2, 3, 5, 8, 10];
+function screenSettings(o) {
+  const set = async (patch) => { const r = await op({ t: "output", output: o, patch }); if (r.t !== "ack") renderScreenSettings(); };
+  const box = h("div", "scr-set"); box.id = `set-${o}`; box.hidden = true;
+  const tick = (key, text, on) => { const l = h("label", "scr-tick"), i = h("input"); i.type = "checkbox"; i.dataset.set = key; i.addEventListener("change", () => on(i)); l.append(i, h("span", null, text)); return l; };
+  box.append(tick("enabled", "Switched on", (i) => {
+    if (!i.checked && visibleFor(state, o).length && !confirm(`${OUTPUT_NAMES[o]} is showing something. Switch it off and blank it now?`)) { i.checked = true; return; }
+    set({ enabled: i.checked });
+  }));
+  if (canBeSolid(o)) box.append(tick("solid", "Solid background behind graphics", (i) => set({ mode: i.checked ? "solid" : "overlay" })));
+  box.append(tick("reduceMotion", "Reduced motion", (i) => set({ reduceMotion: i.checked })));
+  const l = h("label", "scr-tick"), s = h("select"); s.dataset.set = "safeArea";
+  for (const n of SAFE_MARGINS) { const x = h("option", null, n ? `${n}%` : "None"); x.value = String(n); s.append(x); }
+  s.addEventListener("change", () => set({ safeArea: Number(s.value) }));
+  l.append(h("span", null, "Safe margin"), s);
+  box.append(l);
+  const b = btn("Settings", "btn-ghost btn-small scr-set-btn", () => { box.hidden = !box.hidden; b.setAttribute("aria-expanded", String(!box.hidden)); });
+  b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", box.id); b.setAttribute("aria-label", `${OUTPUT_NAMES[o]} settings`);
+  return [b, box];
+}
+function renderScreenSettings() {
+  for (const o of OUTPUTS) {
+    const cfg = state.outputs[o], card = $(`#scr-${o}`);
+    if (!card) continue;
+    card.classList.toggle("switched-off", !cfg.enabled);
+    for (const i of card.querySelectorAll("[data-set]")) {
+      const k = i.dataset.set;
+      if (k === "safeArea") {
+        if (![...i.options].some((x) => x.value === String(cfg.safeArea))) { const x = h("option", null, `${cfg.safeArea}%`); x.value = String(cfg.safeArea); i.append(x); }
+        i.value = String(cfg.safeArea);
+      } else i.checked = k === "solid" ? cfg.mode === "solid" : cfg[k];
+    }
   }
 }
 async function takeOff(id, output) {
@@ -173,9 +213,10 @@ async function setupScreens() {
       new ResizeObserver(() => { f.style.transform = `scale(${box.clientWidth / 1920})`; }).observe(box);
     }
     const foot = h("div", "scr-foot");
-    foot.append(btn(`Clear ${OUTPUT_NAMES[o]}`, "btn-ghost btn-small", () => op({ t: "clear", output: o })));
+    const [setBtn, setBox] = screenSettings(o);
+    foot.append(setBtn, btn(`Clear ${OUTPUT_NAMES[o]}`, "btn-ghost btn-small", () => op({ t: "clear", output: o })));
     const on = h("ul", "scr-list"); on.setAttribute("aria-label", `On ${OUTPUT_NAMES[o]} now`);
-    card.append(head, box, on, foot);
+    card.append(head, box, on, foot, setBox);
     wrap.append(card);
   }
   renderLinks(data);
@@ -366,9 +407,11 @@ async function reuse(x, showNow) {
     const r = await op({ t: "add", template: x.template, data: x.data, targets: x.targets });
     if (r.t !== "ack") return;
     id = r.id;
+    if (x.pos || x.parts) await op(shownPlace(x, id));
   } else if (same.state !== "on") {
     const r = await op({ t: "update", id, targets: x.targets });
     if (r.t !== "ack") return;
+    await op(shownPlace(x, id));
   }
   if (showNow) {
     // Exactly the words that were shown before, so any unsaved edit to the item stays a draft.
@@ -410,6 +453,7 @@ function renderPane(i, el) {
   const p = panes[i];
   const it = p.id && state.items[p.id];
   const body = el.querySelector(".pane-body");
+  if (p.rendered !== (it?.id ?? null)) { p.place?.close(); p.place = null; }
   if (!it) {
     p.rendered = null;
     body.replaceChildren(h("p", "pane-empty", split
@@ -452,7 +496,18 @@ function renderPane(i, el) {
   pg.textContent = pages.length > 1 ? `Page ${pageIndex(it) + 1} of ${pages.length}` : "";
   body.querySelectorAll(".pe-step").forEach((b) => { b.disabled = pages.length < 2; });
   body.querySelector(".pe-show").textContent = it.state === "on" ? "Show again" : "Show";
-  drawPreview(body.querySelector(".pe-prev"), { ...it, data });
+  const prev = body.querySelector(".pe-prev");
+  if (!p.place) {
+    p.place = placePanel({ h, btn, redraw }, { id: it.id, box: prev, state: () => state, op, toast, start: { open: moveOpen },
+      send: (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); },
+      draw: () => renderPanes(), openItem: (id) => openIn(i, id),
+      name: (x) => `${TEMPLATE_BY_ID[x.template].name}${summary(x) ? ` · ${summary(x)}` : ""}`,
+      onOpen: (v) => { moveOpen = v; store.set("desk-move-open", v); } });
+    body.querySelector(".pe-move").replaceChildren(p.place.el);
+  }
+  drawPreview(prev, { ...it, data }, p.place);
+  p.place.refresh();
+  if (it.template === "copyright") renderLicence(body.querySelector(".pe-licence"));
   if (t.kind === "frame") renderObsBox(body.querySelector(".pe-obs"), { ...it, data }, t);
 }
 
@@ -460,7 +515,7 @@ function renderPane(i, el) {
 function renderObsBox(box, it, t) {
   const geo = frameGeometry(t.frame, it.data);
   const rows = geo.windows.filter((w) => w.source !== "Nothing");
-  const key = JSON.stringify(rows.map((w) => [w.x, w.y, w.w, w.h, w.source, w.label]));
+  const key = JSON.stringify([it.pos?.obs, rows.map((w) => [w.x, w.y, w.w, w.h, w.source, w.label])]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   const head = h("div", "obs-head");
@@ -485,16 +540,40 @@ function renderObsBox(box, it, t) {
   box.replaceChildren(head, table);
 }
 
-function drawPreview(box, it) {
-  const pick = OUTPUTS.find((o) => it.targets[o]) || "obs";
+const fitPreview = (box) => { if (box.firstChild) box.firstChild.style.transform = `scale(${box.clientWidth / 1920 || 0.25})`; };
+function drawPreview(box, it, place) {
+  const pick = place.screen() || OUTPUTS.find((o) => it.targets[o]) || "obs";
+  const cfg = state.outputs[pick], outline = place.outline();
   box.className = `pe-prev prev-${pick}`;
   const inner = h("div", "pe-prev-stage");
-  inner.append(renderGraphic({ ...it, state: "on" }, { now, output: pick }));
+  const draw = (x) => { const w = wrapGraphic({ ...x, data: filledData(x, state.settings), state: "on" }, { now, output: pick }); inner.append(w); return w; };
+  // While moving, what else is on that screen shows faintly behind, to place this one around it.
+  const others = place.isOpen() ? visibleFor(state, pick).filter((x) => x.id !== it.id) : [];
+  const drawn = others.map((x) => { const w = draw(x); w.classList.add("ghost"); return [w, x]; });
+  const me = draw(it);
+  me.classList.add("sel"); me.classList.toggle("whole", outline === "");
+  drawn.push([me, place.live(it)]);
   box.replaceChildren(inner);
-  const s = box.clientWidth / 1920 || 0.25;
-  inner.style.transform = `scale(${s})`;
+  fitPreview(box);
   fitAll(inner);
   tickAll(inner, state.timer, now());
+  for (const [w, x] of drawn) applyPlace(w, x, pick, cfg); // after tickAll, which builds the timer's parts
+  if (outline) me.querySelector(`[data-part="${outline}"]`)?.classList.add("sel-part");
+}
+
+// The church's CCLI licence number: typed once, used on every Copyright Bar whose own box is empty.
+function renderLicence(box) {
+  if (!box.firstChild) {
+    const l = h("label", "field"), i = h("input");
+    i.type = "text"; i.maxLength = 12; i.inputMode = "numeric"; i.className = "lic-in";
+    l.append(h("span", null, "Church CCLI licence number, used when the box above is empty"), i);
+    box.append(l, btn("Save licence number", "btn-small lic-save", async () => {
+      const r = await op({ t: "settings", patch: { ccliLicence: i.value.trim() } });
+      if (r.t === "ack") toast(i.value.trim() ? "Saved for every Copyright Bar." : "Licence number cleared.", "ok");
+    }));
+  }
+  const i = box.querySelector(".lic-in");
+  if (i !== document.activeElement) i.value = state.settings.ccliLicence;
 }
 
 function buildForm(i, it, t) {
@@ -546,8 +625,12 @@ function buildForm(i, it, t) {
   if (t.kind === "stageTimer") form.append(h("p", "pe-note", "The stage screen shows the speaker timer by itself whenever it is set. Use this to add a “Next” line."));
   frag.append(form);
 
+  if (t.id === "copyright") frag.append(h("div", "pe-licence"));
+
   // preview + actions
-  frag.append(h("div", "pe-prev"));
+  const prevBox = h("div", "pe-prev");
+  new ResizeObserver(() => fitPreview(prevBox)).observe(prevBox); // turning a tablet or resizing the window
+  frag.append(prevBox, h("div", "pe-move"));
   if (t.kind === "frame") frag.append(h("div", "pe-obs"));
   const live = h("label", "pe-live");
   const lcb = h("input"); lcb.type = "checkbox";
@@ -600,7 +683,10 @@ async function show(id) {
   if (!OUTPUTS.some((o) => it.targets[o])) { toast("Choose at least one screen under Send to.", "bad"); return; }
   if (!(await saveDraft(id))) return;
   const r = await op({ t: "take", id });
-  if (r.t === "ack") toast(`Showing on ${targetText(it.targets)}.`, "ok");
+  if (r.t !== "ack") return;
+  const off = OUTPUTS.filter((o) => it.targets[o] && !state.outputs[o].enabled);
+  if (off.length) toast(`${off.map((o) => OUTPUT_NAMES[o]).join(" and ")} switched off, so it doesn't show there. Turn it on under Settings.`, "bad");
+  else toast(`Showing on ${targetText(it.targets)}.`, "ok");
 }
 const takeItem = (i) => show(panes[i].id);
 // Turning the page never sends unsaved edits.

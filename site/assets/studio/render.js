@@ -1,6 +1,6 @@
 // Draws one graphic as DOM. Shared by the screens (/o/obs, /o/freeshow, /o/stage) and the desk's previews.
 // All text goes in with textContent, so nothing typed can become markup.
-import { TEMPLATE_BY_ID, pagesOf, pageIndex, timerView, fmtDur, zonedToUtc, ukClock, ukDate, SLOTS } from "./core.js";
+import { TEMPLATE_BY_ID, pagesOf, pageIndex, timerView, fmtDur, zonedToUtc, ukClock, ukDate, layerOf } from "./core.js";
 import { frameGeometry, STAGE } from "./frames.js";
 
 const h = (tag, cls, text) => {
@@ -12,12 +12,33 @@ const h = (tag, cls, text) => {
 const logo = (cls = "g-logo") => { const i = h("img", cls); i.src = "/assets/logo-white.png"; i.alt = ""; return i; };
 const mark = (cls = "g-mark") => { const i = h("img", cls); i.src = "/assets/mark-white.png"; i.alt = ""; return i; };
 
+const part = (el, key) => { el.dataset.part = key; return el; }; // can be moved on its own (parts.js)
+
+/**
+ * The wrapper that carries a graphic's position on one screen. The graphic inside keeps `transform` for its entrance.
+ * Everything scales about the centre of the 1920×1080 stage, the same as placed() in frames.js, so camera windows and
+ * cameras stay together. Set from script: the page's security rules block style attributes in HTML.
+ */
+export function wrapGraphic(item, ctx) {
+  const w = h("div", "place");
+  w.append(renderGraphic(item, ctx));
+  return w;
+}
+// The safe margin draws graphics in from the edges. Camera frames must match the cameras, and full-screen graphics
+// fill the screen and already keep their words well inside it, so neither is touched.
+export const safeScale = (item, cfg) => (["frame", "fullscreen", "background"].includes(item.slot) ? 1 : 1 - (2 * (cfg?.safeArea || 0)) / 100);
+const move = (p, k = 1) => { const s = (p?.s ?? 1) * k; return p || s !== 1 ? `translate(${p?.x ?? 0}px, ${p?.y ?? 0}px) scale(${s})` : ""; };
+/** Puts a wrapped graphic and its parts where they belong on a screen. Never redraws it. */
+export function applyPlace(wrap, item, output, cfg) {
+  wrap.style.transform = move(item.pos?.[output], safeScale(item, cfg));
+  for (const el of wrap.querySelectorAll("[data-part]")) el.style.transform = move(item.parts?.[output]?.[el.dataset.part]);
+}
+
 /** Builds the element for an item. ctx = { now(), output }. */
 export function renderGraphic(item, ctx) {
   const t = TEMPLATE_BY_ID[item.template];
   const d = item.data || {};
   const root = h("div", `g g-${t.kind} slot-${item.slot}`);
-  root.style.zIndex = String(SLOTS[item.slot]?.z ?? 30);
   root.dataset.id = item.id;
   const pages = pagesOf(item);
   const page = pages[pageIndex(item)] || "";
@@ -34,17 +55,17 @@ export function renderGraphic(item, ctx) {
     }
     case "verse": {
       const plate = h("div", "lt-plate lt-verse");
-      plate.append(h("div", "verse-ref", `${d.ref || ""}${d.version ? ` · ${d.version}` : ""}`));
-      plate.append(h("div", "verse-text fit", page));
+      plate.append(part(h("div", "verse-ref", `${d.ref || ""}${d.version ? ` · ${d.version}` : ""}`), "ref"));
+      plate.append(part(h("div", "verse-text fit", page), "text"));
       root.append(plate);
       break;
     }
     case "verseFull": {
       root.append(h("div", "fs-bg"));
       const box = h("div", "vf-box");
-      box.append(h("div", "vf-ref", `${d.ref || ""}${d.version ? ` · ${d.version}` : ""}`));
-      box.append(h("div", "vf-text fit", page));
-      if (pages.length > 1) box.append(h("div", "vf-page", `${pageIndex(item) + 1} / ${pages.length}`));
+      box.append(part(h("div", "vf-ref", `${d.ref || ""}${d.version ? ` · ${d.version}` : ""}`), "ref"));
+      box.append(part(h("div", "vf-text fit", page), "text"));
+      if (pages.length > 1) box.append(part(h("div", "vf-page", `${pageIndex(item) + 1} / ${pages.length}`), "page"));
       root.append(box);
       break;
     }
@@ -52,9 +73,9 @@ export function renderGraphic(item, ctx) {
       const plate = h("div", "lt-plate lt-sermon");
       plate.append(mark("lt-badge"));
       const col = h("div", "lt-col");
-      if (d.series) col.append(h("div", "lt-kicker", d.series));
-      col.append(h("div", "lt-name fit-line", d.title));
-      if (d.speaker) col.append(h("div", "lt-title", d.speaker));
+      if (d.series) col.append(part(h("div", "lt-kicker", d.series), "series"));
+      col.append(part(h("div", "lt-name fit-line", d.title), "title"));
+      if (d.speaker) col.append(part(h("div", "lt-title", d.speaker), "speaker"));
       plate.append(col);
       root.append(plate);
       break;
@@ -64,9 +85,9 @@ export function renderGraphic(item, ctx) {
       const plate = h("div", "lt-plate lt-strap");
       plate.append(mark("lt-badge"));
       const col = h("div", "lt-col");
-      col.append(h("div", "lt-name fit-line", d.name));
+      col.append(part(h("div", "lt-name fit-line", d.name), "name"));
       const sub = [d.title, d.dept].filter(Boolean).join(" · ");
-      if (sub) col.append(h("div", "lt-title", sub));
+      if (sub) col.append(part(h("div", "lt-title", sub), "title"));
       plate.append(col);
       root.append(plate);
       break;
@@ -76,10 +97,10 @@ export function renderGraphic(item, ctx) {
       const card = h("div", "card");
       const side = h("div", "card-side"); side.append(logo("card-logo"));
       const main = h("div", "card-main");
-      if (d.kicker) main.append(h("div", "gcard-kicker", d.kicker));
-      main.append(h("div", "card-heading fit-line", d.heading));
-      if (d.body) main.append(h("div", "card-body fit", d.body));
-      const meta = h("div", "card-meta");
+      if (d.kicker) main.append(part(h("div", "gcard-kicker", d.kicker), "kicker"));
+      main.append(part(h("div", "card-heading fit-line", d.heading), "heading"));
+      if (d.body) main.append(part(h("div", "card-body fit", d.body), "body"));
+      const meta = part(h("div", "card-meta"), "meta");
       if (d.when) meta.append(h("span", "card-when", d.when));
       if (d.where) meta.append(h("span", "card-where", d.where));
       if (d.when || d.where) main.append(meta);
@@ -112,9 +133,9 @@ export function renderGraphic(item, ctx) {
     case "countdown": {
       root.append(h("div", "fs-bg"));
       const box = h("div", "cd-box");
-      box.append(logo("cd-logo"));
-      box.append(h("div", "cd-heading", d.heading || "Starting in"));
-      const tiles = h("div", "cd-tiles");
+      box.append(part(logo("cd-logo"), "logo"));
+      box.append(part(h("div", "cd-heading", d.heading || "Starting in"), "heading"));
+      const tiles = part(h("div", "cd-tiles"), "time");
       tiles.dataset.tick = "countdown";
       tiles.dataset.at = String(zonedToUtc(d.at));
       tiles.dataset.after = d.after || "";
@@ -324,7 +345,7 @@ export function tickAll(root, timer, now) {
       } else {
         el.className = `st-box ${cls}`;
         if (!el.firstChild) {
-          el.append(h("div", "st-label"), h("div", "st-time"), h("div", "st-bar"), h("div", "st-foot"));
+          el.append(...["label", "time", "bar", "foot"].map((k) => part(h("div", `st-${k}`), k)));
           el.querySelector(".st-bar").append(h("span"));
         }
         const label = { idle: "No timer set", ok: timer.label || "Time remaining", "5min": "5 minutes left", "2min": "2 minutes left",
@@ -345,9 +366,11 @@ export function tickAll(root, timer, now) {
 
 /** Items that should be visible on a screen, lowest layer first. */
 export function visibleFor(state, output) {
+  if (state.outputs?.[output]?.enabled === false) return [];
   return state.order.map((id) => state.items[id]).filter((it) => it && it.state === "on" && it.targets[output])
-    .sort((a, b) => (SLOTS[a.slot]?.z ?? 0) - (SLOTS[b.slot]?.z ?? 0) || a.takenAt - b.takenAt);
+    .sort((a, b) => layerOf(a, output) - layerOf(b, output) || a.takenAt - b.takenAt);
 }
 
-/** A fingerprint so screens only redraw an item when something visible changed. */
+/** A fingerprint so screens only redraw an item when its words or look changed. Position, parts and layer are left out
+ *  on purpose: moving a graphic must not replay its entrance or restart its video. */
 export const itemKey = (it) => JSON.stringify([it.template, it.data, it.slot]);

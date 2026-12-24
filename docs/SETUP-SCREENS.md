@@ -46,6 +46,17 @@ projector computer and press **F11** for full screen instead.
 - **Take one graphic off one screen**: press **✕** next to it under that screen's preview. It stays on the other screens.
 - **Shown before** (next to Rundown): graphics that were on air while Control was open on that device. **Use again** opens
   one in the editor; **Show now** puts it straight back on its screens. Children's names and FreeShow Scripture are not kept.
+- **Move and resize** (under the editor's preview): pick the screen, then drag the preview. It moves on that screen only
+  and saves when you let go; **Esc** puts it back. Arrow keys move it 10 pixels, **Shift** and an arrow 50.
+  Under **Move**, pick a part (name, title, time…) to move or resize it on its own. **Use on every screen** copies the
+  position to the other two. Camera frames move in one piece, and jump on OBS when you let go. If **Automatic placement**
+  is off, enter the new numbers from the **OBS position** box in OBS, or the cameras won't match the frame.
+- **In front on …** (same panel, when a screen shows two or more graphics): **↑** and **↓** change which is in front.
+  **Usual order** undoes that. An emergency scroll is always in front.
+- **Settings** (under each screen): **Switched on** (off shows nothing there, whatever you press), **Solid background**
+  (FreeShow only), **Safe margin** (draws graphics in from the edges; not camera frames or full-screen graphics) and
+  **Reduced motion** (no entrances or flashing; scrolls still move).
+- **Church CCLI licence number** (in any Copyright Bar): saved once, used on every bar whose own box is empty.
 - **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
 - A screen keeps its last picture if the internet drops, and reconnects by itself.
 

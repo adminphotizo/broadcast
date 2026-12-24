@@ -15,7 +15,8 @@ test("a rundown saved before this update loads unchanged", () => {
     a: { id: "a", template: "name_strap", data: { name: "A", title: "T", dept: "", align: "left", child: false, consent: false, _page: 0 }, targets: { obs: true, freeshow: false, stage: false }, state: "on", slot: "lower", takenAt: 5, updatedBy: WHO },
     b: { id: "b", template: "live_badge", data: { label: "LIVE", corner: "top-left", _page: 0 }, targets: ALL, state: "off", slot: "badge", takenAt: 2, updatedBy: WHO } },
     timer: { mode: "paused", durationMs: 60000, remainingMs: 30000, endsAt: 9, label: "Sermon", finishBy: "", graceMs: 0 }, link: c.emptyState().link };
-  assert.deepEqual(c.normaliseState(structuredClone(saved)), saved);
+  const { outputs, settings, ...rest } = c.normaliseState(structuredClone(saved)); // new in phase 2, with defaults
+  assert.deepEqual(rest, saved); assert.deepEqual([outputs, settings], [c.emptyState().outputs, c.emptyState().settings]);
 });
 
 test("hide on one screen: still on elsewhere unticks it, the last screen turns it off", () => {

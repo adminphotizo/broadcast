@@ -1,7 +1,7 @@
 // A screen: /o/obs, /o/freeshow or /o/stage (?k=screen key). Listens only; never writes.
 // Keeps the last picture through any network problem and reconnects with backoff.
-import { OUTPUTS, emptyState, normaliseState } from "./core.js";
-import { renderGraphic, fitAll, tickAll, visibleFor, itemKey } from "./render.js";
+import { OUTPUTS, emptyState, normaliseState, withPos } from "./core.js";
+import { renderGraphic, wrapGraphic, applyPlace, fitAll, tickAll, visibleFor, itemKey } from "./render.js";
 
 const output = location.pathname.split("/")[2];
 const params = new URLSearchParams(location.search);
@@ -29,31 +29,65 @@ function scale() {
 addEventListener("resize", scale);
 scale();
 
-const shown = new Map(); // id -> { el, key }
+const shown = new Map(); // id -> { el (the wrapper), key, item }
+// Graphics being dragged on a desk right now: id -> { part: position }. The saved place takes over when it changes,
+// or when the desk goes quiet (it repeats the position while the graphic is held).
+const dragging = new Map();
+const DRAG_QUIET_MS = 2000;
+function put(id) {
+  const s = shown.get(id);
+  if (!s) return;
+  let it = s.item;
+  const d = dragging.get(id);
+  if (d) it = withPos(it, output, d.part, d.pos);
+  applyPlace(s.el, it, output, state.outputs[output]);
+}
+function onDrag(m) {
+  if (m.output !== output) return;
+  clearTimeout(dragging.get(m.id)?.timer);
+  dragging.set(m.id, { part: m.part, pos: { x: m.x, y: m.y, s: m.s }, timer: setTimeout(() => { dragging.delete(m.id); put(m.id); }, DRAG_QUIET_MS) });
+  put(m.id);
+}
+const placeKey = (it) => JSON.stringify([it.pos, it.parts]);
 function draw() {
+  const cfg = state.outputs[output];
+  if (!cfg) return; // not a screen
+  stage.classList.toggle("calm", cfg.reduceMotion);
+  document.body.classList.toggle("solid", cfg.mode === "solid" && cfg.enabled);
   const items = visibleFor(state, output);
   // Stage screen: the speaker timer appears by itself whenever it is set, unless something full-screen is up.
-  if (output === "stage" && state.timer.mode !== "idle" && !items.some((it) => it.slot === "fullscreen")) {
+  if (output === "stage" && cfg.enabled && state.timer.mode !== "idle" && !items.some((it) => it.slot === "fullscreen")) {
     items.unshift({ id: "_stage_timer", template: "stage_timer", data: { next: "" }, slot: "fullscreen", state: "on", targets: { stage: true }, takenAt: 0 });
   }
   const want = new Set(items.map((it) => it.id));
   for (const [id, s] of shown) {
     if (!want.has(id)) {
       shown.delete(id);
-      s.el.classList.add("out");
+      s.el.firstChild.classList.add("out");
       setTimeout(() => s.el.remove(), 600);
     }
   }
-  for (const it of items) {
+  items.forEach((it, i) => {
     const k = itemKey(it);
-    const cur = shown.get(it.id);
-    if (cur && cur.key === k) continue;
-    const el = renderGraphic(it, { now, output });
-    if (cur) { el.classList.add("swap"); cur.el.replaceWith(el); } else stage.append(el);
-    shown.set(it.id, { el, key: k });
-    fitAll(el);
-  }
+    let cur = shown.get(it.id);
+    if (!cur) {
+      cur = { el: wrapGraphic(it, { now, output }) };
+      stage.append(cur.el);
+      shown.set(it.id, cur);
+      fitAll(cur.el);
+    } else if (cur.key !== k) {
+      const g = renderGraphic(it, { now, output });
+      g.classList.add("swap");
+      cur.el.replaceChildren(g);
+      fitAll(g);
+    }
+    if (cur.item && placeKey(cur.item) !== placeKey(it)) { clearTimeout(dragging.get(it.id)?.timer); dragging.delete(it.id); }
+    cur.key = k;
+    cur.item = it;
+    cur.el.style.zIndex = String(i + 1); // items come back to front
+  });
   tickAll(stage, state.timer, now());
+  for (const id of shown.keys()) put(id); // after tickAll, which builds the timer's parts
 }
 setInterval(() => tickAll(stage, state.timer, now()), 250);
 
@@ -76,7 +110,8 @@ function connect() {
       state = normaliseState(msg.state);
       try { localStorage.setItem(CACHE, JSON.stringify(state)); } catch { /* full or private */ }
       draw();
-    } else if (msg.t === "pong") offset = msg.now - Date.now();
+    } else if (msg.t === "drag") onDrag(msg);
+    else if (msg.t === "pong") offset = msg.now - Date.now();
   };
   ws.onclose = (ev) => {
     if (ev.code === 4003) { setStatus("This screen link was replaced. Copy the new link from Control."); return; }

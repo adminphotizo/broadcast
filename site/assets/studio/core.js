@@ -2,6 +2,7 @@
 // Pure JavaScript with no DOM or Node APIs, so the Worker (Durable Object), the control desk and the screens share it.
 
 import { FRAMES, frameFields, frameSample, cleanLink, LINK_DEFAULTS, camPlan as framesCamPlan } from "./frames.js";
+import { partsOf } from "./parts.js";
 
 export const OUTPUTS = ["obs", "freeshow", "stage"];
 export const OUTPUT_NAMES = { obs: "OBS", freeshow: "FreeShow", stage: "Stage" };
@@ -214,8 +215,73 @@ export function cleanTargets(raw, fallback) {
   return out;
 }
 
+// ------------------------------------------------------------------ position, layers and screen settings
+export const POS_LIMITS = { x: 1920, y: 1080, sMin: 0.3, sMax: 2.5 };
+/** { x, y, s } within the limits; undefined when it isn't a position, or is where the template puts it anyway. */
+export function cleanPos(raw) {
+  if (!raw || typeof raw !== "object") return undefined;
+  const [x, y, s] = [raw.x ?? 0, raw.y ?? 0, raw.s ?? 1];
+  if (![x, y, s].every(Number.isFinite)) return undefined;
+  const lim = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const p = { x: Math.round(lim(x, -POS_LIMITS.x, POS_LIMITS.x)) + 0, y: Math.round(lim(y, -POS_LIMITS.y, POS_LIMITS.y)) + 0,
+    s: Math.round(lim(s, POS_LIMITS.sMin, POS_LIMITS.sMax) * 100) / 100 };
+  return p.x || p.y || p.s !== 1 ? p : undefined;
+}
+const mapDefined = (keys, fn) => {
+  const out = {};
+  for (const k of keys) { const v = fn(k); if (v !== undefined) out[k] = v; }
+  return Object.keys(out).length ? out : undefined;
+};
+/** An item's position, parts and layer, checked. Only what is set is there. */
+function cleanPlace(it) {
+  const parts = partsOf(TEMPLATE_BY_ID[it.template]).map((p) => p.key);
+  const all = {
+    pos: mapDefined(OUTPUTS, (o) => cleanPos(it.pos?.[o])),
+    parts: mapDefined(OUTPUTS, (o) => mapDefined(parts, (k) => cleanPos(it.parts?.[o]?.[k]))),
+    layer: mapDefined(OUTPUTS, (o) => { const n = it.layer?.[o]; return Number.isInteger(n) && n >= 0 && n <= 999 ? n : undefined; }),
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined));
+}
+/** What an item is stacked by on a screen. An emergency scroll is always in front of everything. */
+export const layerOf = (it, output) => (TEMPLATE_BY_ID[it.template]?.emergency ? 1000 : it.layer?.[output] ?? SLOTS[it.slot]?.z ?? 0);
+
+export const OUTPUT_DEFAULTS = { enabled: true, mode: "overlay", safeArea: 0, reduceMotion: false };
+// OBS must stay see-through or the cameras disappear, and the Stage page is always dark. Only FreeShow has the choice.
+export const canBeSolid = (output) => output === "freeshow";
+function cleanOutput(output, raw) {
+  const d = OUTPUT_DEFAULTS, r = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled,
+    mode: r.mode === "solid" && canBeSolid(output) ? "solid" : d.mode,
+    safeArea: Number.isFinite(r.safeArea) ? Math.min(10, Math.max(0, Math.round(r.safeArea))) : d.safeArea,
+    reduceMotion: typeof r.reduceMotion === "boolean" ? r.reduceMotion : d.reduceMotion,
+  };
+}
+const cleanOutputs = (raw) => Object.fromEntries(OUTPUTS.map((o) => [o, cleanOutput(o, raw?.[o])]));
+const okLicence = (v) => typeof v === "string" && /^[\d ]{0,12}$/.test(v);
+const cleanSettings = (raw) => ({ ccliLicence: okLicence(raw?.ccliLicence) ? raw.ccliLicence.trim() : "" });
+/** The item's data with the church-wide defaults filled in (the CCLI licence on the Copyright Bar). */
+export function filledData(it, settings) {
+  return it.template === "copyright" && !it.data.ccliLicence && settings?.ccliLicence ? { ...it.data, ccliLicence: settings.ccliLicence } : it.data;
+}
+
+/** Checks a "drag" message (a graphic being moved right now; shown but never saved). Returns it cleaned, or null. */
+export function cleanDrag(state, m) {
+  const it = typeof m?.id === "string" && Object.hasOwn(state.items, m.id) ? state.items[m.id] : null;
+  if (!it || !OUTPUTS.includes(m.output) || ![m.x, m.y, m.s].every(Number.isFinite)) return null;
+  // A camera frame jumps once, when it is let go: its windows must move together with the cameras, which OBS places from saved positions.
+  if (TEMPLATE_BY_ID[it.template].kind === "frame") return null;
+  if (m.part !== undefined && !partsOf(TEMPLATE_BY_ID[it.template]).some((p) => p.key === m.part)) return null;
+  return { t: "drag", id: it.id, output: m.output, ...(m.part !== undefined ? { part: m.part } : {}), ...(cleanPos(m) || { x: 0, y: 0, s: 1 }) };
+}
+/** The item with one position replaced on one screen: the whole graphic's, or one part's. */
+export function withPos(it, output, part, p) {
+  if (!part) return { ...it, pos: { ...it.pos, [output]: p } };
+  return { ...it, parts: { ...it.parts, [output]: { ...it.parts?.[output], [part]: p } } };
+}
+
 export function emptyState() {
-  return { v: 1, items: {}, order: [], timer: { mode: "idle", durationMs: 0, remainingMs: 0, endsAt: 0, label: "", finishBy: "", graceMs: 0 }, link: structuredClone(LINK_DEFAULTS) };
+  return { v: 1, items: {}, order: [], timer: { mode: "idle", durationMs: 0, remainingMs: 0, endsAt: 0, label: "", finishBy: "", graceMs: 0 }, link: structuredClone(LINK_DEFAULTS), outputs: cleanOutputs(), settings: cleanSettings() };
 }
 
 // Fills in anything a saved room is missing (rooms saved by older versions).
@@ -225,30 +291,45 @@ export function normaliseState(s) {
   const items = {};
   for (const [id, it] of Object.entries(s.items || {})) {
     if (!TEMPLATE_BY_ID[it?.template]) continue;
-    items[id] = { ...it, data: cleanData(it.template, it.data), targets: cleanTargets(it.targets, TEMPLATE_BY_ID[it.template].targets) };
+    const { pos, parts, layer, ...rest } = it;
+    items[id] = { ...rest, ...cleanPlace(it), data: cleanData(it.template, it.data), targets: cleanTargets(it.targets, TEMPLATE_BY_ID[it.template].targets) };
   }
   const order = [...new Set(Array.isArray(s.order) ? s.order : [])].filter((id) => items[id]);
   for (const id of Object.keys(items)) if (!order.includes(id)) order.push(id);
   // Rooms saved before camera frames existed have no camera settings: always merge the defaults.
-  return { v: 1, items, order, timer: { ...base.timer, ...(s.timer || {}) }, link: cleanLink(s.link) };
+  return { v: 1, items, order, timer: { ...base.timer, ...(s.timer || {}) }, link: cleanLink(s.link), outputs: cleanOutputs(s.outputs), settings: cleanSettings(s.settings) };
 }
 
 // ------------------------------------------------------------------ what each connection receives
 // A screen link is a shared secret, so a screen only gets what it is showing: never the rest of the rundown, and
 // never who edited it. The link program gets its own version, because it also needs the camera and NDI settings.
-const PUBLIC_ITEM = ["id", "template", "data", "targets", "state", "slot", "takenAt", "pos"];
+const PUBLIC_ITEM = ["id", "template", "data", "targets", "state", "slot", "takenAt", "pos", "parts", "layer"];
 function onAirOnly(state, wanted) {
   const items = {};
   const order = state.order.filter((id) => state.items[id]?.state === "on" && wanted(state.items[id]));
   for (const id of order) {
     items[id] = Object.fromEntries(PUBLIC_ITEM.filter((k) => state.items[id][k] !== undefined).map((k) => [k, state.items[id][k]]));
-    const { child, consent, ...data } = items[id].data; // notes for the desk, not for screens
+    const { child, consent, ...data } = filledData(items[id], state.settings); // child, consent: notes for the desk, not for screens
     items[id].data = data;
   }
   return { v: 1, items, order };
 }
-export const stateForScreen = (state, output) => ({ ...onAirOnly(state, (it) => it.targets[output]), timer: state.timer });
-export const stateForLink = (state) => ({ ...onAirOnly(state, () => true), link: state.link });
+export function stateForScreen(state, output) {
+  const cfg = state.outputs[output];
+  const view = onAirOnly(state, (it) => cfg.enabled && it.targets[output]);
+  for (const it of Object.values(view.items)) {
+    for (const k of ["pos", "parts", "layer"]) { // this screen's own place only
+      if (it[k]?.[output] === undefined) delete it[k]; else it[k] = { [output]: it[k][output] };
+    }
+  }
+  return { ...view, timer: state.timer, outputs: { [output]: cfg } };
+}
+export function stateForLink(state) {
+  const view = onAirOnly(state, () => true);
+  // OBS switched off: no frame is showing there, so cameras must not be placed for one.
+  if (!state.outputs.obs.enabled) for (const it of Object.values(view.items)) it.targets = { ...it.targets, obs: false };
+  return { ...view, link: state.link };
+}
 
 // ------------------------------------------------------------------ the on-air rules (one reducer)
 const MAX_ITEMS = 120;
@@ -341,6 +422,58 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
       if (ids.length !== s.order.length || new Set(ids).size !== ids.length || !ids.every((x) => s.order.includes(x))) return { error: "Reorder doesn't match the rundown." };
       s.order = ids;
       return { state: s };
+    }
+    case "place": {
+      if (!it) return { error: "That item no longer exists." };
+      // Only the screens and parts named in the message change. null puts one back where the template puts it.
+      const known = new Set(partsOf(TEMPLATE_BY_ID[it.template]).map((p) => p.key));
+      const isMap = (v) => v && typeof v === "object" && !Array.isArray(v);
+      const good = (p) => p === null || (isMap(p) && [p.x ?? 0, p.y ?? 0, p.s ?? 1].every(Number.isFinite));
+      for (const m of [op.pos, op.parts]) {
+        if (m !== undefined && (!isMap(m) || Object.keys(m).some((o) => !OUTPUTS.includes(o)))) return { error: "Unknown screen." };
+      }
+      for (const [o, p] of Object.entries(op.pos || {})) {
+        if (!good(p)) return { error: "That isn't a position." };
+        it.pos = { ...it.pos, [o]: p };
+      }
+      for (const [o, row] of Object.entries(op.parts || {})) {
+        if (!isMap(row) || Object.keys(row).some((k) => !known.has(k))) return { error: "That part of the graphic can't be moved on its own." };
+        if (!Object.values(row).every(good)) return { error: "That isn't a position." };
+        it.parts = { ...it.parts, [o]: { ...it.parts?.[o], ...row } };
+      }
+      const place = cleanPlace(it);
+      for (const k of ["pos", "parts"]) if (place[k]) it[k] = place[k]; else delete it[k];
+      it.updatedBy = who;
+      return { state: s };
+    }
+    case "layer": {
+      if (!OUTPUTS.includes(op.output)) return { error: "Unknown screen." };
+      const ids = op.order;
+      if (!Array.isArray(ids) || ids.length > 99 || new Set(ids).size !== ids.length || !ids.every((x) => s.order.includes(x))) return { error: "That order doesn't match the rundown." };
+      const set = (x, n) => {
+        const { [op.output]: _, ...rest } = x.layer || {};
+        const layer = n === undefined ? rest : { ...rest, [op.output]: n };
+        if (Object.keys(layer).length) x.layer = layer; else delete x.layer;
+      };
+      if (!ids.length) for (const x of Object.values(s.items)) set(x);
+      ids.forEach((id, i) => set(s.items[id], (i + 1) * 10)); // back first
+      return { state: s, log: ids.length ? `changed what is in front on ${OUTPUT_NAMES[op.output]}` : `put ${OUTPUT_NAMES[op.output]} back to the usual order` };
+    }
+    case "output": {
+      if (!OUTPUTS.includes(op.output)) return { error: "Unknown screen." };
+      const p = op.patch && typeof op.patch === "object" ? op.patch : {};
+      if (p.mode === "solid" && !canBeSolid(op.output)) return { error: `${OUTPUT_NAMES[op.output]} can't have a solid background.` };
+      const was = s.outputs[op.output];
+      const next = cleanOutput(op.output, { ...was, ...p });
+      s.outputs[op.output] = next;
+      const what = next.enabled !== was.enabled ? `switched ${OUTPUT_NAMES[op.output]} ${next.enabled ? "on" : "off"}` : `changed the ${OUTPUT_NAMES[op.output]} screen settings`;
+      return { state: s, log: what };
+    }
+    case "settings": {
+      const p = op.patch && typeof op.patch === "object" ? op.patch : {};
+      if (p.ccliLicence !== undefined && !okLicence(p.ccliLicence)) return { error: "The CCLI licence number can only have digits and spaces, 12 at most." };
+      s.settings = cleanSettings({ ...s.settings, ...p });
+      return { state: s, log: "changed the CCLI licence number" };
     }
     case "clear": {
       const target = op.output;

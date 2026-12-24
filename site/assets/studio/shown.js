@@ -1,6 +1,7 @@
 // "Shown before": graphics that have been on air, so they can be used again. Kept on this device by desk.js.
 // No DOM, so it can be unit tested.
 import { LINK_ITEM, OUTPUTS, TEMPLATE_BY_ID } from "./core.js";
+import { partsOf } from "./parts.js";
 
 export const SHOWN_MAX = 80;
 
@@ -27,12 +28,19 @@ export function recordShown(list, state) {
     if (!before && out.some((x) => x.key === key && x.at >= it.takenAt)) continue; // the same words, shown twice at once
     // Every screen it was on during this showing, even if it has since been taken off one of them.
     const targets = Object.fromEntries(OUTPUTS.map((o) => [o, Boolean(it.targets[o] || before?.targets[o])]));
-    if (before && before.key === key && OUTPUTS.every((o) => before.targets[o] === targets[o])) continue;
+    if (before && before.key === key && OUTPUTS.every((o) => before.targets[o] === targets[o]) && JSON.stringify([before.pos, before.parts]) === JSON.stringify([it.pos, it.parts])) continue;
     const { _page, ...data } = it.data;
-    out = [{ key, run, template: it.template, data, targets, at: it.takenAt }, ...out.filter((x) => x.run !== run && x.key !== key)]
+    out = [{ key, run, template: it.template, data, targets, pos: it.pos, parts: it.parts, at: it.takenAt }, ...out.filter((x) => x.run !== run && x.key !== key)]
       .sort((a, b) => b.at - a.at).slice(0, SHOWN_MAX);
   }
   return out;
+}
+
+/** The change that puts a graphic back where it was. Screens and parts it had not been moved on go back to normal. */
+export function shownPlace(x, id) {
+  const keys = partsOf(TEMPLATE_BY_ID[x.template]).map((p) => p.key);
+  return { t: "place", id, pos: Object.fromEntries(OUTPUTS.map((o) => [o, x.pos?.[o] ?? null])),
+    parts: Object.fromEntries(OUTPUTS.map((o) => [o, Object.fromEntries(keys.map((k) => [k, x.parts?.[o]?.[k] ?? null]))])) };
 }
 
 /** Drops anything in the saved list this version can't use (other versions, damaged storage). */

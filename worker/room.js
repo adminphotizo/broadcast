@@ -3,7 +3,7 @@
 // reducer in core.js, saved, and sent out: desks get everything, screens and the link program only what they need.
 // Screens can only listen.
 import { DurableObject } from "cloudflare:workers";
-import { applyOp, applyLinkScripture, emptyState, normaliseState, stateForScreen, stateForLink, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
+import { applyOp, applyLinkScripture, emptyState, normaliseState, stateForScreen, stateForLink, cleanDrag, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const WATCHDOG_MS = 10_000;
@@ -134,6 +134,7 @@ export class OverlayRoom extends DurableObject {
     }
     if (meta.role === "link") return this.fromLink(ws, msg);
     if (meta.role !== "control") return this.err(ws, "Screens can't change anything.");
+    if (msg?.t === "drag") return this.relayDrag(ws, msg);
     if (msg?.t !== "op" || !msg.op) return this.err(ws, "Unknown message.");
 
     const res = applyOp(this.state, msg.op, { who: meta.who, now: Date.now() });
@@ -143,6 +144,18 @@ export class OverlayRoom extends DurableObject {
     if (res.log) this.note(meta.who, res.log);
     ws.send(JSON.stringify({ t: "ack", ref: msg.ref, id: res.id }));
     this.broadcast();
+  }
+
+  // A graphic being dragged: passed on so the screen follows the hand, but never saved. Letting go sends one "place".
+  relayDrag(ws, msg) {
+    const d = cleanDrag(this.state, msg);
+    if (!d) return;
+    const out = JSON.stringify(d);
+    const it = this.state.items[d.id];
+    const showing = it.state === "on" && it.targets[d.output] && this.state.outputs[d.output].enabled;
+    for (const to of [...(showing ? this.ctx.getWebSockets(`display:${d.output}`) : []), ...this.ctx.getWebSockets("control")]) {
+      if (to !== ws) { try { to.send(out); } catch { /* closed */ } }
+    }
   }
 
   // The link program may only report status and Scripture from FreeShow.
