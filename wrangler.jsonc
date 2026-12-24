@@ -22,7 +22,7 @@
     { "tag": "v2", "new_sqlite_classes": ["OverlayRoom"] }
   ],
   // ACCESS_TEAM (e.g. photizo.cloudflareaccess.com) and ACCESS_AUD are set in the dashboard and kept by keep_vars.
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "keep_vars": true,
   "observability": { "enabled": true }

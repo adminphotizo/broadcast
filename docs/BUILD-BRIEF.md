@@ -211,7 +211,7 @@ text sources for labels and panels.
   backdrop-filter, no big blurs, no WebGL.
 - `packages/core` runs everywhere (Worker, browser, link program): no DOM or Node APIs except in `client.ts`.
 - `wrangler.jsonc`: custom domain route, `preview_urls: false` (control pages must never sit on an unprotected
-  preview address), `keep_vars: true`, `workers_dev: true`, `observability.enabled`.
+  preview address), `keep_vars: true`, `workers_dev: false`, `observability.enabled`.
 - Repository rules go in `CLAUDE.md` (copy §6 and §7 here).
 
 ### 3.2 Routes

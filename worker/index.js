@@ -10,7 +10,7 @@ export { TeamDirectory } from "./team.js";
 export { OverlayRoom } from "./room.js";
 import { OUTPUTS } from "../site/assets/studio/core.js";
 
-const BASE = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
+const BASE = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "Strict-Transport-Security": "max-age=2592000" };
 const PUBLIC_CSP = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 // The Kit page also plays its preview videos.
 const KIT_CSP = PUBLIC_CSP.replace("font-src 'self'", "font-src 'self'; media-src 'self'");
