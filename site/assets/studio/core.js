@@ -1,7 +1,7 @@
 // Broadcast Studio core: templates, validation and the on-air rules.
 // Pure JavaScript with no DOM or Node APIs, so the Worker (Durable Object), the control desk and the screens share it.
 
-import { FRAMES, frameFields, frameSample, cleanLink, LINK_DEFAULTS, camPlan as framesCamPlan } from "./frames.js";
+import { FRAMES, frameFields, frameSample, cleanLink, LINK_DEFAULTS, OBS_NAME_MAX, camPlan as framesCamPlan } from "./frames.js";
 import { partsOf } from "./parts.js";
 import { youtubeId } from "./youtube.js";
 
@@ -547,14 +547,18 @@ export function applyOp(state0, op, { who = "someone", now = Date.now(), newId =
     case "link": {
       const p = op.patch && typeof op.patch === "object" ? op.patch : {};
       const wasFollow = s.link.follow;
-      s.link = cleanLink({ ...s.link, ...p, names: { ...s.link.names, ...(p.names || {}) } });
+      const pick = p.obsTransition;
+      if (pick !== undefined && (typeof pick !== "string" || !pick || pick.length > OBS_NAME_MAX)) return { error: "OBS has no transition with that name." };
+      // The time of a pick is set here, never by the sender: the link program uses each pick once, by its time.
+      s.link = cleanLink({ ...s.link, ...p, names: { ...s.link.names, ...(p.names || {}) },
+        obsTransitionAt: pick === undefined ? s.link.obsTransitionAt : Math.max(now, s.link.obsTransitionAt + 1) });
       // Follow switched on while FreeShow is showing a verse: put it on air now.
       const fi = s.items[LINK_ITEM];
       if (!wasFollow && s.link.follow && fi?.live && fi.state !== "on") {
         const r = applyOp(s, { t: "take", id: LINK_ITEM }, { who, now });
         if (!r.error) return { state: r.state, log: "turned Follow FreeShow on" };
       }
-      return { state: s, log: "changed the FreeShow link or camera settings" };
+      return { state: s, log: pick === undefined ? "changed the FreeShow link or camera settings" : `picked the OBS transition “${pick}”` };
     }
     default:
       return { error: "Unknown action." };

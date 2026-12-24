@@ -34,6 +34,9 @@ projector computer and press **F11** for full screen instead.
 
 ## Running the desk
 
+- **Search**: press **Ctrl K** (**⌘ K** on a Mac) or **Search**. It finds rundown items, actions and templates. Opening
+  something never puts it on air, and anything that clears a screen asks first.
+- **Guide**: press **Guide** or **?** for the guide inside Control.
 - **Templates** (left): click one to add it to the rundown and open it in the editor.
 - **Send to**: tap **OBS**, **FreeShow**, **Stage** or **All**. One tap moves a graphic between screens, even while it's on air.
 - **Split editor**: two editors side by side, so OBS can show one graphic while FreeShow shows another.
@@ -59,6 +62,12 @@ projector computer and press **F11** for full screen instead.
 - **Church CCLI licence number** (in any Copyright Bar): saved once, used on every bar whose own box is empty.
 - **Clear OBS / FreeShow / Stage** under each preview, or **Clear all screens** at the top.
 - A screen keeps its last picture if the internet drops, and reconnects by itself.
+
+## OBS transition
+
+**OBS transition**, under the OBS screen, picks what OBS plays when it changes scene. The menu shows what OBS is using now. If
+someone changes it in OBS itself, Control follows and never changes it back. It needs the link program **1.1.0 or later** on
+the OBS computer ([docs/FREESHOW-LINK.md](FREESHOW-LINK.md)); with an older one the menu is grey. A scene with its own transition override keeps that one.
 
 ## Stings, moving logos and backgrounds
 

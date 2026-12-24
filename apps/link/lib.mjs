@@ -62,3 +62,15 @@ export class Stabiliser {
 
 /** OBS bounds type for camera placement. */
 export const boundsType = (fit) => (fit === "fit" ? "OBS_BOUNDS_SCALE_INNER" : "OBS_BOUNDS_SCALE_OUTER");
+
+/** Which transition to set in OBS now, if any. What was already picked when the program started is old news, not a new pick. */
+export class TransitionPicks {
+  constructor() { this.last = null; }
+  next(link) {
+    if (!link) return "";
+    const at = link.obsTransitionAt || 0, first = this.last === null;
+    if (!first && at === this.last) return "";
+    this.last = at;
+    return first ? "" : link.obsTransition || "";
+  }
+}

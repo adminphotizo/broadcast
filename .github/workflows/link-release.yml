@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22
       - name: Unit tests
-        run: node --test tests/link.test.mjs tests/core.test.mjs tests/frames.test.mjs tests/auth.test.mjs
+        run: node --test tests/link.test.mjs tests/phase4.test.mjs tests/core.test.mjs tests/frames.test.mjs tests/auth.test.mjs
       - name: Version matches the tag
         run: test "link-v$(cat apps/link/VERSION)" = "$TAG"
       - uses: oven-sh/setup-bun@v2

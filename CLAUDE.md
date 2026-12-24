@@ -41,6 +41,10 @@ The full specification is `docs/BUILD-BRIEF.md`. Organisation details live only 
   and commit `kit/frames/` (the build checks they match). Frames never carry camera video; OBS does.
   Automatic camera placement (`state.link.camAuto`) is off by default and must never touch OBS when off.
 
+- The OBS transition picker (`link.obsTransition`, `link.obsTransitionAt`): the room sets the time, and the link program uses each pick
+  once (`TransitionPicks` in `apps/link/lib.mjs`). Never re-apply a pick on reconnect: it would undo a change made in OBS itself.
+- Search (`palette.js`) and the guide (`guide.js`) open as dialogs. Desk keys must do nothing while a dialog is open. Search may open
+  and add items, never show them, and clearing a screen from it asks first. When a feature changes, change `guide.js` too.
 - Link program: the link token is shown once, only its SHA-256 is stored; `/link/ws` needs `Authorization: Bearer`.
   The link may only send status and Scripture; anything not understood sends null (off air). The room's watchdog
   takes FreeShow Scripture off within 10 s of the link going quiet. Bump `apps/link/VERSION` and `VERSION` in

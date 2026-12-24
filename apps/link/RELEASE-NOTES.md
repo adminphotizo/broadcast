@@ -1,5 +1,7 @@
 The Photizo link program for the FreeShow/OBS computer. Setup guide: https://github.com/adminphotizo/broadcast/blob/main/docs/FREESHOW-LINK.md
 
+**New in 1.1.0:** the OBS scene transition can be picked in Control. To update, close the old program, download this one and start it; your settings are kept.
+
 | Computer | Download |
 |---|---|
 | Windows | `photizo-link-windows-x64.exe` |

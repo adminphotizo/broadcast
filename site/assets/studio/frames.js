@@ -193,7 +193,8 @@ export function placed(rect, pos) {
 // ---------------------------------------------------------------- automatic camera placement (brief §3.8)
 // follow: show/hide FreeShow Scripture automatically. ndiSource/ndiOn: the NDI switch (a source enabled or disabled
 // in every OBS scene). camAuto: automatic camera placement (off by default).
-export const LINK_DEFAULTS = { follow: true, ndiSource: "", ndiOn: false, camAuto: false, camFit: "fill", names: { cam1: "Camera 1", cam2: "Camera 2", cam3: "Camera 3", cam4: "Camera 4", camSlides: "Slides", camGuest: "Guest" } };
+export const OBS_NAME_MAX = 100;
+export const LINK_DEFAULTS = { follow: true, ndiSource: "", ndiOn: false, camAuto: false, camFit: "fill", names: { cam1: "Camera 1", cam2: "Camera 2", cam3: "Camera 3", cam4: "Camera 4", camSlides: "Slides", camGuest: "Guest" }, obsTransition: "", obsTransitionAt: 0 };
 
 export function cleanLink(raw) {
   const out = structuredClone(LINK_DEFAULTS);
@@ -202,6 +203,9 @@ export function cleanLink(raw) {
   if (typeof raw.follow === "boolean") out.follow = raw.follow;
   if (typeof raw.ndiOn === "boolean") out.ndiOn = raw.ndiOn;
   if (typeof raw.ndiSource === "string") out.ndiSource = raw.ndiSource.trim().slice(0, 80);
+  // The OBS scene transition picked in Control, and when. A name is used exactly as OBS has it, or not at all.
+  if (typeof raw.obsTransition === "string" && raw.obsTransition.length <= OBS_NAME_MAX) out.obsTransition = raw.obsTransition;
+  if (Number.isFinite(raw.obsTransitionAt) && raw.obsTransitionAt >= 0) out.obsTransitionAt = raw.obsTransitionAt;
   if (raw.camFit === "fill" || raw.camFit === "fit") out.camFit = raw.camFit;
   for (const k of Object.keys(out.names)) {
     const v = raw.names?.[k];

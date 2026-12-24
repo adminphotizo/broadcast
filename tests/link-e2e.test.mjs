@@ -45,7 +45,7 @@ function fakeObs(password) {
   const scenes = { Live: ["Camera 1", "Camera 2", "Camera 3", "Camera 4", "Slides", "Guest", "FreeShow NDI"], "Starting Soon": ["FreeShow NDI"], Ending: [] };
   const ids = {}; let n = 0;
   for (const [sc, items] of Object.entries(scenes)) for (const it of items) ids[`${sc}|${it}`] = ++n;
-  const o = { calls: [], authed: false, program: "Live", ids };
+  const o = { calls: [], authed: false, program: "Live", ids, transition: "Fade" };
   o.wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   const salt = randomBytes(16).toString("base64"), challenge = randomBytes(16).toString("base64");
   const b64sha = (s) => createHash("sha256").update(s).digest("base64");
@@ -68,9 +68,15 @@ function fakeObs(password) {
       if (t === "GetVideoSettings") return reply(true, { baseWidth: 1920, baseHeight: 1080 });
       if (t === "GetSceneItemId") { const id = ids[`${d.sceneName}|${d.sourceName}`]; return id ? reply(true, { sceneItemId: id }) : reply(false); }
       if (t === "SetSceneItemEnabled" || t === "SetSceneItemTransform") return reply(true, {});
+      if (t === "GetSceneTransitionList") return reply(true, { currentSceneTransitionName: o.transition, transitions: ["Cut", "Fade", "Stinger"].map((transitionName) => ({ transitionName })) });
+      if (t === "SetCurrentSceneTransition") { reply(true, {}); o.setTransition(d.transitionName); return; }
       reply(false);
     });
+    ws.on("close", () => { if (o.ws === ws) o.ws = null; });
+    o.ws = ws;
   });
+  // as when someone changes it in OBS itself
+  o.setTransition = (name) => { o.transition = name; o.ws?.send(JSON.stringify({ op: 5, d: { eventType: "CurrentSceneTransitionChanged", eventIntent: 1 << 4, eventData: { transitionName: name } } })); };
   return new Promise((r) => o.wss.on("listening", () => { o.url = `ws://127.0.0.1:${o.wss.address().port}`; r(o); }));
 }
 
@@ -112,7 +118,7 @@ test("link program: Scripture, fail safe, Follow, NDI, camera placement, watchdo
   try {
     // connected and healthy
     await until(() => d.link?.connected && d.link.freeshow === "ok" && d.link.obs === "ok", 10000, "link status ok");
-    assert.ok(obs.authed, "OBS password handshake"); assert.equal(obs.subs, 1 << 2, "subscribed to Scenes events");
+    assert.ok(obs.authed, "OBS password handshake"); assert.equal(obs.subs, (1 << 2) | (1 << 4), "subscribed to Scenes and Transitions events");
     // Scripture follows FreeShow
     await until(() => item()?.state === "on" && item().data.text === "For God so loved the world", 5000, "Scripture on air");
     fs.verse = { ref: "Psalm 23:1", text: "The LORD is my shepherd" };
@@ -164,6 +170,21 @@ test("link program: Scripture, fail safe, Follow, NDI, camera placement, watchdo
     for (const k of [2, 3, 4]) assert.ok(off.includes(obs.ids[`Live|Camera ${k}`]), `Camera ${k} hidden`);
     await d.op({ t: "link", patch: { camAuto: false, ndiSource: "", ndiOn: false } });
     await d.op({ t: "delete", id: q.id });
+    // the transition picker: OBS's own list, a pick is used once, and a change made in OBS stays
+    const sets = () => obs.calls.filter((c) => c.t === "SetCurrentSceneTransition").map((c) => c.d.transitionName);
+    await until(() => d.link.transition === "Fade", 5000, "transition list");
+    assert.deepEqual(d.link.transitions, ["Cut", "Fade", "Stinger"]);
+    obs.calls.length = 0;
+    await d.op({ t: "link", patch: { obsTransition: "Stinger" } });
+    await until(() => d.link.transition === "Stinger", 5000, "picked");
+    obs.setTransition("Cut");
+    await until(() => d.link.transition === "Cut", 5000, "changed in OBS, shown in Control");
+    await d.op({ t: "link", patch: { ndiOn: false } }); // any other change
+    obs.ws.close(); // OBS restarts
+    await until(() => d.link.obs === "unreachable" && !d.link.transitions, 5000, "greyed out without OBS");
+    await until(() => d.link.obs === "ok" && d.link.transition === "Cut", 8000, "OBS back");
+    await wait(400);
+    assert.deepEqual(sets(), ["Stinger"], "one pick, set once"); assert.equal(obs.transition, "Cut");
     // the link program crashes (no goodbye): the Studio's watchdog takes Scripture off within 10 s
     await until(() => item()?.state === "on", 5000, "on before crash");
     link.kill("SIGKILL");
@@ -178,4 +199,20 @@ test("link program: Scripture, fail safe, Follow, NDI, camera placement, watchdo
     link.kill("SIGKILL");
     d.ws.close(); fs.server.close(); obs.wss.close();
   }
+});
+
+test("link 1.0.0 still works: its status is accepted, with no transition list", { skip, timeout: 20000 }, async () => {
+  const tok = await (await fetch(`${BASE}/control/api/link-token`, { method: "POST", headers: { Origin: BASE, "X-Dev-Email": OWNER } })).json();
+  const d = await desk();
+  const w = new WebSocket(BASE.replace(/^http/, "ws") + "/link/ws", { headers: { Authorization: `Bearer ${tok.token}` } });
+  try {
+    await new Promise((r, j) => { w.onopen = r; w.onerror = j; });
+    w.send(JSON.stringify({ t: "status", freeshow: "ok", obs: "ok", obsDetail: "", version: "1.0.0" }));
+    await until(() => d.link?.version === "1.0.0", 5000, "status");
+    assert.equal(d.link.obs, "ok"); assert.equal(d.link.transitions, undefined);
+    // a damaged list is trimmed, never passed on
+    w.send(JSON.stringify({ t: "status", freeshow: "ok", obs: "ok", version: "1.1.0", transitions: ["Fade", 5, "", "x".repeat(101)], transition: {} }));
+    await until(() => d.link?.version === "1.1.0", 5000, "status 1.1.0");
+    assert.deepEqual([d.link.transitions, d.link.transition], [["Fade"], ""]);
+  } finally { w.close(); d.ws.close(); }
 });

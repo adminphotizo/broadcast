@@ -73,6 +73,16 @@ FreeShow's Bible drawer: it appears in the panel, and with **Follow FreeShow** o
 In Control › FreeShow link, type the name of FreeShow's NDI source exactly as it appears in OBS (for example
 `FreeShow NDI`), then press **NDI on** or **NDI off**. The link turns that source on or off in every OBS scene.
 
+## OBS transition
+
+With version 1.1.0 or later, **OBS transition** under the OBS screen in Control lists the scene transitions from OBS. Pick one
+and OBS uses it for the next scene change. A pick is used once: a change made in OBS afterwards stays, even after a restart.
+
+## Updating the link program
+
+Close the link window, download the new version from **Control › FreeShow link › Download**, and start it. Your settings are
+kept. While it is closed, FreeShow Scripture comes off the stream, so don't update during a service. An older version keeps working.
+
 ## Automatic camera placement
 
 In Control › **Camera placement**, tick **Place cameras in OBS automatically** and make sure the camera names match

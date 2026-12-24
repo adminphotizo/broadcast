@@ -3,6 +3,7 @@
 // reducer in core.js, saved, and sent out: desks get everything, screens and the link program only what they need.
 // Screens can only listen.
 import { DurableObject } from "cloudflare:workers";
+import { OBS_NAME_MAX } from "../site/assets/studio/frames.js";
 import { applyOp, applyLinkScripture, emptyState, normaliseState, stingsDue, stateForScreen, stateForLink, cleanDrag, OUTPUTS, LINK_ITEM } from "../site/assets/studio/core.js";
 
 const sha256 = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -212,6 +213,12 @@ export class OverlayRoom extends DurableObject {
         freeshow: pick(msg.freeshow, ["ok", "unreachable", "unauthorised", "not-understood", "starting"]),
         obs: pick(msg.obs, ["ok", "off", "unreachable", "unauthorised", "source-missing", "starting"]),
         obsDetail: String(msg.obsDetail || "").slice(0, 200), version: String(msg.version || "").slice(0, 20) };
+      // OBS's scene transitions, from link 1.1.0. Left out by 1.0.0, and while OBS isn't connected.
+      const name = (n) => typeof n === "string" && n !== "" && n.length <= OBS_NAME_MAX;
+      if (Array.isArray(msg.transitions)) {
+        this.linkStatus.transitions = msg.transitions.filter(name).slice(0, 40);
+        this.linkStatus.transition = name(msg.transition) ? msg.transition : "";
+      }
       this.sendLinkStatus();
       return;
     }

@@ -5,6 +5,8 @@ import { frameGeometry, placed, LINK_DEFAULTS } from "./frames.js";
 import { Drafts } from "./drafts.js";
 import { shownKey, recordShown, cleanShown, shownPlace } from "./shown.js";
 import { placePanel } from "./place.js";
+import { setupPalette } from "./palette.js";
+import { setupGuide } from "./guide.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -37,7 +39,7 @@ function connect() {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === "snapshot") { offset = m.now - Date.now(); state = normaliseState(m.state); if (m.linkstatus) linkStatus = m.linkstatus; onState(); renderAll(); if (m.log) renderLog(m.log); }
     else if (m.t === "drag") { for (const p of panes) if (p.id === m.id) p.place?.remote(m); }
-    else if (m.t === "linkstatus") { linkStatus = m; renderLink(); }
+    else if (m.t === "linkstatus") { linkStatus = m; renderLink(); renderTransition(); }
     else if (m.t === "ack" || m.t === "error") {
       const w = waiting.get(m.ref); waiting.delete(m.ref);
       if (m.t === "error") toast(m.error, "bad");
@@ -118,6 +120,7 @@ function renderAll() {
   renderTimerReadout();
   renderCamSettings();
   renderLink();
+  renderTransition();
 }
 
 // What is on each screen, front first, with a button to take it off that screen only.
@@ -141,6 +144,39 @@ function renderScreenLists() {
     if (o === "stage" && state.timer.mode !== "idle" && !visibleFor(state, o).some((it) => it.slot === "fullscreen")) rows.push(h("li", "scr-row scr-note", "Speaker timer (clear it in the Speaker timer panel)"));
     redraw(ul, rows.length ? rows : [h("li", "scr-row scr-note", `Nothing on ${OUTPUT_NAMES[o]}`)]);
   }
+}
+// The OBS scene transition. The list and the one in use come from OBS itself, through link program 1.1.0 or later.
+function transitionPicker() {
+  const l = h("label", "scr-trans"), s = h("select"), why = h("small", "pe-hint");
+  s.id = "obs-trans"; why.id = "obs-trans-why"; s.setAttribute("aria-describedby", why.id);
+  s.addEventListener("change", async () => {
+    const name = s.value, r = await op({ t: "link", patch: { obsTransition: name } });
+    if (r.t !== "ack") { renderTransition(); return; }
+    // The menu goes back to what OBS says it uses, so a pick OBS didn't take never looks as if it worked.
+    setTimeout(() => {
+      const ok = linkStatus.transition === name;
+      toast(ok ? `OBS now uses “${name}” between scenes.` : `OBS hasn't changed to “${name}”. Check it in OBS.`, ok ? "ok" : "bad");
+      renderTransition();
+    }, 2500);
+  });
+  l.append(h("span", null, "OBS transition"), s, why);
+  return l;
+}
+function renderTransition() {
+  const s = $("#obs-trans");
+  if (!s) return;
+  const st = linkStatus, list = st.connected && st.obs !== "off" ? st.transitions : null;
+  const names = list?.length ? list : [];
+  const why = !st.connected ? "Needs the link program on the OBS computer." : st.obs === "off" ? "The link program isn't set to use OBS."
+    : ["unreachable", "unauthorised", "starting"].includes(st.obs) ? "The link program can't reach OBS." : !list ? "Needs link program 1.1.0 or later. Everything else works." : "";
+  s.disabled = !names.length;
+  $("#obs-trans-why").textContent = why; $("#obs-trans-why").hidden = !why;
+  const key = JSON.stringify(names);
+  if (s.dataset.key !== key) { // only when the list changes, or an open menu would close
+    s.dataset.key = key;
+    s.replaceChildren(...(names.length ? names : ["Not available"]).map((n) => { const x = h("option", null, n); x.value = names.length ? n : ""; return x; }));
+  }
+  if (names.length) s.value = names.includes(st.transition) ? st.transition : "";
 }
 // Each screen's own settings: on or off, background, safe margin, reduced motion.
 const SAFE_MARGINS = [0, 2, 3, 5, 8, 10];
@@ -216,7 +252,7 @@ async function setupScreens() {
     const [setBtn, setBox] = screenSettings(o);
     foot.append(setBtn, btn(`Clear ${OUTPUT_NAMES[o]}`, "btn-ghost btn-small", () => op({ t: "clear", output: o })));
     const on = h("ul", "scr-list"); on.setAttribute("aria-label", `On ${OUTPUT_NAMES[o]} now`);
-    card.append(head, box, on, foot, setBox);
+    card.append(head, box, on, ...(o === "obs" ? [transitionPicker()] : []), foot, setBox);
     wrap.append(card);
   }
   renderLinks(data);
@@ -250,6 +286,13 @@ function renderLinks(data) {
 }
 
 // ---------------------------------------------------------------- template library
+async function addTemplate(t) {
+  const r = await op({ t: "add", template: t.id });
+  if (r.t !== "ack" || !r.id) return false;
+  openIn(active, r.id);
+  toast(`Added ${t.name}. Edit it, pick the screens, then press Show.`, "ok");
+  return true;
+}
 function renderLibrary() {
   const q = $("#d-search").value.trim().toLowerCase();
   const list = $("#d-lib");
@@ -265,10 +308,7 @@ function renderLibrary() {
       const b = h("button", "lib-item"); b.type = "button";
       b.append(h("span", "lib-num", `#${t.num}`), h("span", "lib-name", t.name));
       b.title = `Add “${t.name}” to the rundown and open it in the ${split ? (active ? "right" : "left") + " " : ""}editor`;
-      b.addEventListener("click", async () => {
-        const r = await op({ t: "add", template: t.id });
-        if (r.t === "ack" && r.id) { openIn(active, r.id); toast(`Added ${t.name}. Edit it, pick the screens, then press Show.`, "ok"); }
-      });
+      b.addEventListener("click", () => addTemplate(t));
       li.append(b); ul.append(li);
     }
     group.append(ul);
@@ -851,8 +891,46 @@ function renderLog(entries) {
   ol.replaceChildren(...entries.slice(0, 12).map((e) => { const li = h("li"); li.append(h("time", "mono", fmt.format(e.at)), h("span", null, `${(e.who || "").split("@")[0]} ${e.text}`)); return li; }));
 }
 
+// ---------------------------------------------------------------- search and guide
+/** Goes to a part of the page, with the keyboard focus, so Tab carries on from there. */
+function goTo(el) {
+  el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "start", behavior: "instant" });
+}
+const editor = () => goTo($(`#pane-${active}`));
+const guide = setupGuide(h);
+const clearAll = () => { if (confirm("Take everything off every screen?")) op({ t: "clear", output: "all" }); };
+const toggleSplit = () => { split = !split; store.set("desk-split", split); if (!split) active = 0; renderPanes(); renderRundown(); };
+// Opening an item or adding a template never puts it on air. Anything that clears a screen asks first.
+const palette = setupPalette(h, () => {
+  const act = (label, hint, keywords, run) => ({ kind: "Action", label, hint, keywords, run });
+  const place = (label, sel, keywords, before) => ({ kind: "Go to", label, hint: "", keywords, run: () => { before?.(); goTo($(sel).closest(".app-card")); } });
+  const timer = (label, keywords, o) => act(label, "Speaker timer", keywords, () => op({ t: "timer", ...o }));
+  const tab = (t) => () => { rdTab = t; renderRundown(); };
+  return [
+    ...items().map((it) => ({ kind: it.state === "on" ? "On air" : "Rundown", label: `${TEMPLATE_BY_ID[it.template].name}${summary(it) ? ` · ${summary(it)}` : ""}`,
+      hint: targetText(it.targets), keywords: `#${TEMPLATE_BY_ID[it.template].num} rundown item`, run: () => { if (state.items[it.id]) { openIn(active, it.id); editor(); } } })),
+    act("Clear all screens", "Asks first", "take off hide everything emergency", clearAll),
+    ...OUTPUTS.map((o) => act(`Clear ${OUTPUT_NAMES[o]}`, "Asks first", "take off hide", () => { if (confirm(`Take everything off ${OUTPUT_NAMES[o]}?`)) op({ t: "clear", output: o }); })),
+    act("Open the guide", "Help", "help how manual", () => guide.open()),
+    act(split ? "Single editor" : "Split editor", "", "two side by side", toggleSplit),
+    timer("Start the timer", "resume", { action: "start" }), timer("Pause the timer", "stop", { action: "pause" }),
+    timer("Add 1 minute", "timer more", { action: "add", ms: 60000 }), timer("Take off 1 minute", "timer less", { action: "add", ms: -60000 }),
+    place("Rundown", "#d-rundown", "list order", tab("rundown")), place("Shown before", "#d-rundown", "history again", tab("shown")),
+    place("Speaker timer", "#tm-read", "minutes sermon"), place("Screen links", "#d-links", "obs freeshow stage copy"),
+    place("Scripture from FreeShow", "#d-link", "link program ndi token"), place("Camera placement", "#d-cam", "obs names frames"),
+    ...($("#d-copies-card").hidden ? [] : [place("Saved copies", "#d-copies", "restore backup")]),
+    place("Who can sign in", "#members", "team people operator admin"),
+    ...TEMPLATES.map((t) => ({ kind: "Template", label: t.name, hint: `#${t.num} · add to the rundown`, keywords: `${CATEGORIES[t.cat]} new`, run: async () => { if (await addTemplate(t)) editor(); } })),
+  ];
+});
+
 // ---------------------------------------------------------------- keyboard
 document.addEventListener("keydown", (e) => {
+  const dialog = document.querySelector("dialog[open]");
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!dialog && !e.repeat) palette.open(); return; }
+  if (dialog) return; // Space or Esc there must never show or hide a graphic
   const tag = (e.target.tagName || "").toLowerCase();
   if (["input", "textarea", "select"].includes(tag) || e.metaKey || e.ctrlKey || e.altKey) return;
   const it = state.items[panes[active].id];
@@ -861,6 +939,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "ArrowRight" && it) { e.preventDefault(); step(active, 1); }
   else if (e.key === "ArrowLeft" && it) { e.preventDefault(); step(active, -1); }
   else if (/^[1-9]$/.test(e.key)) { const x = items()[Number(e.key) - 1]; if (x) openIn(active, x.id); }
+  else if (e.key === "?") { e.preventDefault(); guide.open(); }
   else if (e.key === "/") { e.preventDefault(); $("#d-search").focus(); }
 });
 
@@ -869,9 +948,11 @@ $("#d-search").addEventListener("input", renderLibrary);
 $("#d-shown-find").addEventListener("input", renderShown);
 $("#d-shown-clear").addEventListener("click", () => { if (confirm("Clear the whole Shown before list on this device?")) { shown = []; store.set("desk-shown", shown); renderRundown(); } });
 for (const b of document.querySelectorAll("[data-rdtab]")) b.addEventListener("click", () => { rdTab = b.dataset.rdtab; renderRundown(); });
-$("#d-split").addEventListener("click", () => { split = !split; store.set("desk-split", split); if (!split) active = 0; renderPanes(); renderRundown(); });
+$("#d-split").addEventListener("click", toggleSplit);
+$("#d-find").addEventListener("click", () => palette.open());
+$("#d-guide").addEventListener("click", () => guide.open());
 document.querySelectorAll(".pane").forEach((p, j) => p.addEventListener("pointerdown", () => { if (split && active !== j) { setActive(j); } }));
-$("#d-clear-all").addEventListener("click", () => { if (confirm("Take everything off every screen?")) op({ t: "clear", output: "all" }); });
+$("#d-clear-all").addEventListener("click", clearAll);
 setupTimer();
 renderLibrary();
 renderPanes();

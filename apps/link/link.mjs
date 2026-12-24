@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Photizo Broadcast Studio · link program. Runs on the FreeShow/OBS computer (Windows, Mac or Linux).
 //   FreeShow → Studio: Scripture shown in FreeShow goes to the Studio (Follow mode shows/hides it on the stream).
-//   Studio → OBS: the NDI switch, and automatic camera placement for camera frames (only when switched on in Control).
+//   Studio → OBS: the NDI switch, the scene transition picked in Control, and automatic camera placement for camera frames (only when switched on in Control).
 // Usage: photizo-link            (first run asks for its settings)
 //        photizo-link --setup    (change settings)        photizo-link --version
 // Fail safe: if FreeShow can't be reached or isn't understood, nothing goes to air; if this program stops, the
@@ -11,9 +11,9 @@ import { homedir, platform } from "node:os";
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { camPlan, normaliseState } from "../../site/assets/studio/core.js";
-import { parseFreeShowOutput, obsAuth, Stabiliser, boundsType } from "./lib.mjs";
+import { parseFreeShowOutput, obsAuth, Stabiliser, boundsType, TransitionPicks } from "./lib.mjs";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const args = process.argv.slice(2);
 if (args.includes("--version")) { console.log(`photizo-link ${VERSION}`); process.exit(0); }
 const argVal = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
@@ -133,23 +133,26 @@ function connectObs() {
   obs.onmessage = async (ev) => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.op === 0) { // Hello
-      const d = { rpcVersion: 1, eventSubscriptions: 1 << 2 }; // Scenes events
+      const d = { rpcVersion: 1, eventSubscriptions: (1 << 2) | (1 << 4) }; // Scenes and Transitions events
       if (m.d.authentication) d.authentication = await obsAuth(cfg.obsPassword || "", m.d.authentication.salt, m.d.authentication.challenge);
       obs.send(JSON.stringify({ op: 1, d }));
     } else if (m.op === 2) { // Identified
       obsReady = true; obsTries = 0; status.obs = "ok"; status.obsDetail = ""; log("Connected to OBS."); sendStatus();
-      lastCamKey = ""; lastNdiKey = ""; onState();
+      lastCamKey = ""; lastNdiKey = ""; onState(); readTransitions();
     } else if (m.op === 7) { // RequestResponse
       const p = pending.get(m.d.requestId); pending.delete(m.d.requestId);
       p?.(m.d);
     } else if (m.op === 5 && m.d.eventType === "CurrentProgramSceneChanged") {
       syncCameras();
+    } else if (m.op === 5 && m.d.eventType === "CurrentSceneTransitionChanged") {
+      readTransitions();
     }
   };
   obs.onclose = (ev) => {
     obsReady = false;
     for (const p of pending.values()) p({ requestStatus: { result: false, comment: "closed" } });
     pending.clear();
+    delete status.transitions; delete status.transition;
     status.obs = ev.code === 4009 ? "unauthorised" : "unreachable"; sendStatus();
     setTimeout(connectObs, Math.min(15000, 1000 * 2 ** obsTries++));
   };
@@ -166,7 +169,26 @@ function obsRequest(requestType, requestData = {}) {
 }
 
 // ---------------------------------------------------------------- reacting to the Studio
-function onState() { syncNdi(); syncCameras(); }
+function onState() { syncNdi(); syncCameras(); syncTransition(); }
+
+// The scene transition. Each pick made in Control while this program runs is used once and never repeated, not even when
+// OBS or this program restarts, so a change made in OBS itself stays.
+const picks = new TransitionPicks();
+async function syncTransition() {
+  const name = picks.next(state?.link);
+  if (!name) return;
+  const r = await obsRequest("SetCurrentSceneTransition", { transitionName: name });
+  log(r.requestStatus.result ? `OBS transition: ${name}` : `OBS didn't change to the transition "${name}" (${r.requestStatus.comment || "not found"})`);
+  readTransitions();
+}
+async function readTransitions() {
+  const r = (await obsRequest("GetSceneTransitionList")).responseData;
+  if (!obsReady || !Array.isArray(r?.transitions)) return;
+  status.transitions = r.transitions.map((t) => t?.transitionName).filter((n) => typeof n === "string" && n);
+  status.transition = r.currentSceneTransitionName || "";
+  sendStatus();
+}
+setInterval(() => { if (obsReady) readTransitions(); }, 15000); // OBS doesn't say when a transition is added or renamed
 
 // NDI switch: enable/disable the configured source in every scene.
 let lastNdiKey = "", ndiBusy = false;
